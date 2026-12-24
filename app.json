@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "FurBihis",
+    "slug": "furbihis",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "updates": {
+      "enabled": false
+    },
+    "ios": {
+      "bundleIdentifier": "com.dreihidalgo.furbihis",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "com.dreihidalgo.furbihis",
+      "blockedPermissions": [
+        "android.permission.INTERNET",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
+    "plugins": [
+      "expo-asset",
+      "expo-font",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "# Expo constructs the view by reflection and invokes GL methods from JNI.\n-keep class expo.modules.gl.** { *; }"
+          }
+        }
+      ]
+    ]
+  }
+}

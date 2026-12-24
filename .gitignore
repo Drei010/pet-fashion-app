@@ -1,0 +1,17 @@
+node_modules/
+.expo/
+dist/
+ios/
+android/
+build/
+test-results/
+test-screenshots/
+playwright-report/
+.playwright-cli/
+.env*
+.DS_Store
+*.log
+*.jks
+*.p8
+*.p12
+*.mobileprovision
