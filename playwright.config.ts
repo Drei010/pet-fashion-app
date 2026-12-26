@@ -13,7 +13,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    { name: 'logic', testMatch: '**/assets.spec.ts' },
+    { name: 'logic', testMatch: ['**/assets.spec.ts', '**/storage.spec.ts'] },
     ...(['chromium', 'webkit', 'firefox'] as const).map((browserName) => ({
       name: browserName,
       testMatch: '**/viewer.spec.ts',

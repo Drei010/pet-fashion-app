@@ -2,19 +2,28 @@ import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 
 
 const ink = '#164338';
 const lines = {
+  down: 'M5 9l7 7 7-7',
+  plus: 'M12 4v16M4 12h16',
+  minus: 'M4 12h16',
+  sliders: 'M3 6h6m4 0h8M3 12h11m4 0h3M3 18h4m4 0h10M9 4v4m5 2v4m-7 2v4',
+  Sit: 'M4 20h16M8 17v-5a4 4 0 0 1 4-4h2l2-5 3 5h2l-1 3h-3v6m-4-3v3M8 17c-5 0-6-4-4-6',
   Idle: 'M21 3C17 7 7 3 4.5 11.5A6.8 6.8 0 0 0 15 19C20 16 21 10 21 3ZM3 21L14 11',
   Walk: 'M7 3C4 3 3 8 4 11L9 12C11 7 10 3 7 3ZM4 14L8 15L7.5 17Q4 19 4 14ZM17 7C20 7 21 12 20 15L15 16C13 11 14 7 17 7ZM20 18L16 19L16.5 21Q20 23 20 18Z',
   Play: 'M12 5Q12 12 20 13Q12 14 12 22Q11 14 4 13Q11 12 12 5ZM19 2V8M16 5H22M4 3V7M2 5H6',
   reset: 'M3 5V11H9M4 10A8.5 8.5 0 1 1 5.1 17',
   close: 'M6 6L18 18M18 6L6 18',
   chart: 'M3 12H7L10 5L14 19L17 12H21',
+  hanger: 'M9 6a3 3 0 1 1 3 3v2L2.7 17a1.3 1.3 0 0 0 .7 2.4h17.2a1.3 1.3 0 0 0 .7-2.4L12 11',
+  right: 'M9 5l7 7-7 7',
+  check: 'M5 12l4.6 4.6L19 7',
+  none: 'M3 12a9 9 0 1 1 18 0 9 9 0 1 1-18 0M5.7 5.7l12.6 12.6',
 };
 export function Icon({
   name,
   size = 22,
   color = ink,
 }: {
-  name: keyof typeof lines | 'paw' | 'hat';
+  name: keyof typeof lines | 'paw';
   size?: number;
   color?: string;
 }) {
@@ -27,16 +36,6 @@ export function Icon({
           <Ellipse cx={3.65} cy={10.5} rx={2.2} ry={2.85} />
           <Ellipse cx={20.35} cy={10.5} rx={2.2} ry={2.85} />
           <Path d="M12 10C8 10 3.5 15.7 3.5 18.3C3.5 24 9 20.6 12 20.6S20.5 24 20.5 18.3C20.5 15.7 16 10 12 10Z" />
-        </G>
-      ) : name === 'hat' ? (
-        <G>
-          <Path
-            d="M2 16L5 12L6.7 6Q12 3 17.3 6L19 12L22 16Q23 19 12 19T2 16Z"
-            fill="#ec6042"
-            stroke="#b94128"
-            strokeWidth={1.35}
-          />
-          <Path d="M6 11Q12 13 18 11" stroke="#ffdf72" strokeWidth={2.4} />
         </G>
       ) : (
         <Path

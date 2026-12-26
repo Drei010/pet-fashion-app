@@ -6,11 +6,11 @@ function clamp(value: number, low: number, high: number) {
   return Math.max(low, Math.min(high, value));
 }
 
-export function useOrbit(play: () => void) {
+export function useOrbit(play: () => void, hasPet: boolean) {
   const surface = useRef<ComponentRef<typeof View>>(null);
   const view = useRef({ ...initialView }).current;
   useEffect(() => {
-    if (Platform.OS !== 'web') return;
+    if (Platform.OS !== 'web' || !hasPet) return;
     const node = surface.current as unknown as HTMLElement;
     node.style.touchAction = 'none';
     function zoom(event: WheelEvent) {
@@ -19,7 +19,7 @@ export function useOrbit(play: () => void) {
     }
     node.addEventListener('wheel', zoom, { passive: false });
     return () => node.removeEventListener('wheel', zoom);
-  }, [view]);
+  }, [view, hasPet]);
 
   const responder = useMemo(() => {
     let x = 0,

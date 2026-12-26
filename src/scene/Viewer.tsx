@@ -1,8 +1,11 @@
-import { Suspense, useEffect, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { ExpoWebGLRenderingContext } from 'expo-gl';
 import { Platform } from 'react-native';
 import {
   AnimationMixer,
+  Euler,
+  LinearFilter,
+  SRGBColorSpace,
   DataTexture,
   LoopOnce,
   MathUtils,
@@ -11,15 +14,19 @@ import {
   Vector3,
 } from 'three';
 import { Canvas, loader, model, useFrame, useLoader } from './fiber';
+import { baseFit, fitKey, template, type Pet, type Template } from '../pets';
+import { width, height } from '../coat';
+import { storage } from '../storage';
+import { anchors, catalog, categories } from '../wardrobe';
 
 export const initialView = { yaw: 0.58, elevation: 0.18, zoom: 1 };
 export const isSoftwareRenderer = (gpu: string) =>
   Platform.OS !== 'web' && /software renderer|swiftshader|llvmpipe/i.test(gpu);
-export type Clip = 'Idle' | 'Walk' | 'Play';
+export type Clip = 'Idle' | 'Walk' | 'Sit' | 'Play';
 type Props = {
   view: typeof initialView;
   mode: Clip;
-  hat: boolean;
+  pet: Pet;
   active: boolean;
   onPlayed: () => void;
   onReady: (gpu: string) => void;
@@ -41,21 +48,68 @@ function shadowMap() {
   return map;
 }
 
-function Mochi({ view, mode, hat, onPlayed, onReady, onFrame }: Props) {
-  const { scene, animations } = useLoader(loader, model);
+function Model({ view, mode, pet, onPlayed, onReady, onFrame }: Props) {
+  const { outfit, base, accent, pattern } = pet;
+  const { scene, animations: clips } = useLoader(loader, model(template(pet)));
+  // Blender samples even unkeyed bones. Leave fit transforms under user control.
+  const animations = useMemo(
+    () =>
+      clips.map((source) => {
+        const clip = source.clone();
+        clip.tracks = clip.tracks.filter((track) => !track.name.startsWith('anchor_'));
+        return clip;
+      }),
+    [clips],
+  );
   const mixer = useMemo(() => new AnimationMixer(scene), [scene]);
   const shade = useMemo(shadowMap, []);
   const current = useRef({ ...initialView });
   const renderer = useRef('');
-  const accessory = scene.getObjectByName('Hat');
   const coat = scene.getObjectByName('Coat') as Mesh | undefined;
-  if (!accessory || !coat || !(coat.material as MeshStandardMaterial).map) {
+  if (!coat || !(coat.material as MeshStandardMaterial).map) {
     throw new Error('Incomplete bundled model');
   }
 
-  useEffect(() => {
-    accessory.visible = hat;
-  }, [accessory, hat]);
+  useLayoutEffect(() => {
+    const original = coat.material as MeshStandardMaterial;
+    // The other meshes share the atlas, so only replace the coat material.
+    const material = original.clone();
+    const texture = new DataTexture(storage.texture({ base, accent, pattern }), width, height);
+    texture.colorSpace = SRGBColorSpace;
+    texture.magFilter = LinearFilter;
+    texture.minFilter = LinearFilter;
+    texture.needsUpdate = true;
+    material.map = texture;
+    coat.material = material;
+    return () => {
+      coat.material = original;
+      material.dispose();
+      texture.dispose();
+    };
+  }, [coat, base, accent, pattern]);
+
+  // Apply the selection before the first frame of the bundled scene.
+  useLayoutEffect(() => {
+    for (const category of categories) {
+      const anchor = scene.getObjectByName(anchors[category])!;
+      const origin = (anchor.userData.origin ??= anchor.position.clone());
+      const fit = pet.fits[fitKey(pet, category)] ?? baseFit;
+      anchor.position.set(origin.x + fit.x / 100, origin.y + fit.y / 100, origin.z + fit.z / 100);
+      anchor.quaternion.setFromEuler(
+        new Euler(
+          MathUtils.degToRad(fit.rx),
+          MathUtils.degToRad(fit.ry),
+          MathUtils.degToRad(fit.rz),
+        ),
+      );
+      anchor.scale.setScalar(fit.scale / 100);
+      for (const id of catalog[category]) {
+        const piece = scene.getObjectByName(id);
+        if (!piece) throw new Error(`Missing accessory: ${id}`);
+        piece.visible = outfit[category] === id;
+      }
+    }
+  }, [scene, outfit, pet]);
   useEffect(() => {
     const action = mixer.clipAction(animations.find((clip) => clip.name === mode)!);
     if (mode === 'Play') {
@@ -92,13 +146,18 @@ function Mochi({ view, mode, hat, onPlayed, onReady, onFrame }: Props) {
     pose.elevation = MathUtils.damp(pose.elevation, view.elevation, 16, dt);
     pose.zoom = MathUtils.damp(pose.zoom, view.zoom, 16, dt);
     const distance = 10 * Math.cos(pose.elevation);
+    const extra =
+      { Compact: 0, Standard: 0.17, Tall: 0.38 }[pet.shape] + (pet.species === 'Cat' ? 0.06 : 0);
+    const center = 1.37 + extra / 2;
     camera.position.set(
       distance * Math.sin(pose.yaw),
-      1.37 + 10 * Math.sin(pose.elevation),
+      center + 10 * Math.sin(pose.elevation),
       distance * Math.cos(pose.yaw),
     );
-    camera.lookAt(0, 1.37, 0);
-    camera.zoom = Math.min(size.width / 3.65, size.height / 3.94) * pose.zoom;
+    camera.lookAt(0, center, 0);
+    // Leave room for the nose and wagging tail when Mochi turns sideways.
+    const span = 3.65 + 0.65 * Math.sin(pose.yaw) ** 4;
+    camera.zoom = Math.min(size.width / span, size.height / (3.94 + extra)) * pose.zoom;
     camera.updateProjectionMatrix();
     const { calls, triangles } = gl.info.render;
     if (triangles > 0) {
@@ -130,8 +189,8 @@ function Mochi({ view, mode, hat, onPlayed, onReady, onFrame }: Props) {
   );
 }
 
-export function clearModel() {
-  useLoader.clear(loader, model);
+export function clearModel(key: Template) {
+  useLoader.clear(loader, model(key));
 }
 
 export function Viewer(props: Props) {
@@ -144,7 +203,7 @@ export function Viewer(props: Props) {
       frameloop={props.active ? 'always' : 'never'}
     >
       <Suspense fallback={null}>
-        <Mochi {...props} />
+        <Model {...props} />
       </Suspense>
     </Canvas>
   );

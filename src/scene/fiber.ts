@@ -1,3 +1,5 @@
+import { assets } from './models';
+import type { Template } from '../pets';
 import { File, Paths } from 'expo-file-system';
 import { MeshLambertMaterial, SRGBColorSpace, TextureLoader } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -23,8 +25,8 @@ export const loader = new GLTFLoader().register((parser) => ({
   async loadTexture(index: number) {
     const image = parser.json.images[parser.json.textures[index].source];
     const bytes = await parser.getDependency('bufferView', image.bufferView);
-    const file = new File(Paths.cache, 'mochi-coat.png');
-    await file.write(new Uint8Array(bytes));
+    const file = new File(Paths.cache, 'furbihis-atlas-v1.png');
+    if (!file.exists || file.size !== bytes.byteLength) file.writeSync(new Uint8Array(bytes));
     const texture = await new TextureLoader().loadAsync(file.uri);
     texture.flipY = false;
     texture.colorSpace = SRGBColorSpace;
@@ -33,4 +35,4 @@ export const loader = new GLTFLoader().register((parser) => ({
 }));
 
 // Fiber handles Metro asset IDs in its native FileLoader, despite its web-only input type.
-export const model = require('../../assets/pets/mochi.glb') as string;
+export const model = (key: Template) => assets[key] as unknown as string;
