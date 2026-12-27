@@ -15,7 +15,7 @@ export default defineConfig({
   projects: [
     {
       name: 'logic',
-      testMatch: ['**/assets.spec.ts', '**/storage.spec.ts', '**/analysis.spec.ts'],
+      testMatch: ['**/assets.spec.ts', '**/storage.spec.ts', '**/analysis.spec.ts', '**/graphify.spec.ts'],
     },
     ...(['chromium', 'webkit', 'firefox'] as const).map((browserName) => ({
       name: browserName,
