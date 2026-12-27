@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { BackHandler, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { baseFit, fitKey, type Fit, type Pet } from './pets';
 import { Icon } from './Artwork';
-import { catalog, categories, type Category, type Outfit } from './wardrobe';
+import { catalog, categories, sheetIds, type Category, type Item, type Outfit } from './wardrobe';
 
 const previews = {
   Hat: { name: 'Daisy', image: require('../assets/wardrobe/hat.png'), color: '#ffebdb' },
@@ -18,6 +18,41 @@ const previews = {
   Sailor: { name: 'Sailor', image: require('../assets/wardrobe/sailor.png'), color: '#e3f0ff' },
   Bee: { name: 'Bee', image: require('../assets/wardrobe/bee.png'), color: '#fff1cd' },
 };
+
+const sheet = require('../assets/wardrobe/designs.png');
+const backgrounds = ['#ffebdb', '#e5f3ff', '#fff1d2', '#e4f6ef', '#f1eaff', '#ffe6ef'];
+
+function preview(id: Item) {
+  if (Object.hasOwn(previews, id)) return previews[id as keyof typeof previews];
+  const index = sheetIds.findIndex((key) => key === id);
+  return {
+    name: id.replace(/([a-z])([A-Z])/g, '$1 $2'),
+    index,
+    color: backgrounds[index % backgrounds.length],
+  };
+}
+
+function Thumbnail({ piece }: { piece: ReturnType<typeof preview> }) {
+  if ('image' in piece) return <Image source={piece.image} resizeMode="contain" style={s.image} />;
+  const { index } = piece;
+  const rows = Math.ceil(sheetIds.length / 8);
+  return (
+    <View style={[s.image, { overflow: 'hidden' }]}>
+      <Image
+        accessible={false}
+        source={sheet}
+        resizeMode="stretch"
+        style={{
+          position: 'absolute',
+          width: '800%',
+          height: `${rows * 100}%`,
+          top: `${-Math.floor(index / 8) * 100}%`,
+          left: `${-(index % 8) * 100}%`,
+        }}
+      />
+    </View>
+  );
+}
 
 type Props = {
   category: Category;
@@ -46,6 +81,14 @@ export function Accessories({ category, onCategory, pet, onFit, onChange, compac
   const { outfit } = pet;
   const [tool, setTool] = useState<keyof typeof adjustments | null>(null);
   const item = outfit[category];
+  // Four tiles keep the live viewer at its original height even on small phones.
+  const items: (Item | undefined)[] = [undefined, ...catalog[category]];
+  const pageCount = Math.ceil(items.length / 4);
+  const [pages, setPages] = useState<Partial<Record<Category, number>>>({});
+  const page = pages[category] ?? Math.floor(items.indexOf(item) / 4);
+  function stepPage(direction: number) {
+    setPages({ ...pages, [category]: (page + direction + pageCount) % pageCount });
+  }
   const key = fitKey(pet, category);
   const fit = pet.fits[key] ?? baseFit;
   useEffect(() => {
@@ -61,8 +104,8 @@ export function Accessories({ category, onCategory, pet, onFit, onChange, compac
     return (
       <View>
         <View style={s.row}>
-          <Text numberOfLines={1} style={[s.title, { fontSize: 21 }]}>
-            {previews[item].name} fit
+          <Text numberOfLines={1} adjustsFontSizeToFit style={[s.title, { fontSize: 21 }]}>
+            {preview(item).name} fit
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -166,8 +209,8 @@ export function Accessories({ category, onCategory, pet, onFit, onChange, compac
         ))}
       </View>
       <View style={s.row}>
-        {[undefined, ...catalog[category]].map((id) => {
-          const piece = id && previews[id];
+        {items.slice(page * 4, page * 4 + 4).map((id) => {
+          const piece = id && preview(id);
           const selected = id === outfit[category];
           const name = piece?.name ?? 'None';
           return (
@@ -176,7 +219,10 @@ export function Accessories({ category, onCategory, pet, onFit, onChange, compac
               accessibilityRole="button"
               accessibilityLabel={name}
               aria-selected={selected}
-              onPress={() => onChange({ ...outfit, [category]: selected ? undefined : id })}
+              onPress={() => {
+                setPages({ ...pages, [category]: page });
+                onChange({ ...outfit, [category]: selected ? undefined : id });
+              }}
               style={({ pressed }) => [s.item, pressed && { opacity: 0.7 }]}
             >
               <View
@@ -187,7 +233,7 @@ export function Accessories({ category, onCategory, pet, onFit, onChange, compac
                 ]}
               >
                 {piece ? (
-                  <Image source={piece.image} resizeMode="contain" style={s.image} />
+                  <Thumbnail piece={piece} />
                 ) : (
                   <Icon name="none" size={30} color="#80948b" />
                 )}
@@ -204,24 +250,55 @@ export function Accessories({ category, onCategory, pet, onFit, onChange, compac
           );
         })}
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Adjust fit"
-        disabled={!item}
-        onPress={() => setTool('Move')}
-        style={[s.adjust, !item && { opacity: 0.55 }]}
-      >
-        <Icon name="sliders" size={18} />
-        <Text style={s.text}>
-          {item ? 'Adjust ' + previews[item].name + ' fit' : 'Choose an item to adjust its fit'}
-        </Text>
-      </Pressable>
+      <View style={[s.row, { marginTop: 10 }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Adjust fit"
+          disabled={!item}
+          onPress={() => setTool('Move')}
+          style={[s.adjust, !item && { opacity: 0.55 }]}
+        >
+          <Icon name="sliders" size={18} />
+          <Text style={[s.text, { flexShrink: 1 }]} numberOfLines={1} adjustsFontSizeToFit>
+            {item && !compact ? 'Adjust ' + preview(item).name + ' fit' : 'Adjust fit'}
+          </Text>
+        </Pressable>
+        <View style={s.pager}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Previous accessories"
+            onPress={() => stepPage(-1)}
+            style={[s.arrow, { transform: [{ rotate: '180deg' }] }]}
+          >
+            <Icon name="right" size={18} />
+          </Pressable>
+          <Text style={[s.text, { fontSize: 13 }]} accessibilityLiveRegion="polite">
+            {page + 1} / {pageCount}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Next accessories"
+            onPress={() => stepPage(1)}
+            style={s.arrow}
+          >
+            <Icon name="right" size={18} />
+          </Pressable>
+        </View>
+      </View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
+  arrow: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  pager: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 17,
+    backgroundColor: '#e4f4ea',
+  },
   adjust: {
+    flex: 1,
     flexDirection: 'row',
     justifyContent: 'center',
     gap: 7,
@@ -229,7 +306,7 @@ const s = StyleSheet.create({
     height: 41,
     borderRadius: 17,
     backgroundColor: '#f1f6ed',
-    marginTop: 10,
+    paddingHorizontal: 6,
   },
   step: {
     width: 39,

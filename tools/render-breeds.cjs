@@ -1,12 +1,14 @@
 // Deterministic, offline thumbnail bake. Orthographic triangle rasterizer for the
 // faceted bind pose, with a depth buffer and 2x supersampling. No native tooling.
 const { writeFileSync } = require('node:fs');
-const { deflateSync, crc32 } = require('node:zlib');
-const { Vector3, Matrix4, Box3 } = require('three');
+const { PNG } = require('pngjs');
+const { Vector3, Matrix4, Box3, Color } = require('three');
 const { build } = require('./breed-model.cjs');
 const { breeds: catalog, breedById } = require('../.expo/breeds/breeds/catalog.js');
 const { width, height } = require('../.expo/breeds/coat.js');
 
+const wardrobe = process.argv.includes('--wardrobe');
+const { sheetIds, designs } = require('../.expo/breeds/wardrobe.js');
 const examples = process.argv.includes('--examples');
 const breeds = examples
   ? [
@@ -24,19 +26,20 @@ const breeds = examples
   : catalog;
 const cell = examples ? 280 : 128,
   size = cell * 2,
-  columns = examples ? 5 : 10,
+  columns = wardrobe ? 8 : examples ? 5 : 10,
   w = columns * cell,
-  h = Math.ceil(breeds.length / columns) * cell;
-const stride = w * 4 + 1;
+  h = Math.ceil((wardrobe ? sheetIds : breeds).length / columns) * cell;
+const stride = w * 4;
 const pixels = Buffer.alloc(h * stride);
 const camera = new Matrix4().makeRotationX(0.16).multiply(new Matrix4().makeRotationY(-0.56));
 const key = new Vector3(-4, 6, 4).normalize(),
   rim = new Vector3(2, 4, -4).normalize();
 
-function render({ geometry, texture }, id) {
+function render({ geometry, texture }, id, cameraView = camera) {
+  const tint = new Color();
   const { position, uv } = geometry.attributes;
   const projected = Array.from({ length: position.count }, (_, i) =>
-    new Vector3().fromBufferAttribute(position, i).applyMatrix4(camera),
+    new Vector3().fromBufferAttribute(position, i).applyMatrix4(cameraView),
   );
   const bounds = new Box3().setFromPoints(projected);
   const center = bounds.getCenter(new Vector3()),
@@ -51,7 +54,7 @@ function render({ geometry, texture }, id) {
   const faces = geometry.index.array;
   const normal = new Vector3(),
     edge = new Vector3(),
-    inverse = camera.clone().transpose();
+    inverse = cameraView.clone().transpose();
   for (let f = 0; f < faces.length; f += 3) {
     const i = faces[f],
       j = faces[f + 1],
@@ -61,7 +64,9 @@ function render({ geometry, texture }, id) {
       c = projected[k];
     normal.crossVectors(normal.subVectors(b, a), edge.subVectors(c, a));
     const area = normal.z;
-    if (area < 0.0001) continue;
+    if ((wardrobe ? Math.abs(area) : area) < 0.0001) continue;
+    if (area < 0) normal.negate();
+    if (wardrobe) tint.fromBufferAttribute(geometry.attributes.color, i).convertLinearToSRGB();
     normal.normalize().applyMatrix4(inverse);
     const gain = Math.sqrt(
       0.68 + 0.56 * Math.max(0, normal.dot(key)) + 0.57 * Math.max(0, normal.dot(rim)),
@@ -80,18 +85,23 @@ function render({ geometry, texture }, id) {
           at = (size - 1 - y) * size + x;
         if (z <= depth[at]) continue;
         depth[at] = z;
-        const u = Math.floor(width * (l * uv.getX(i) + m * uv.getX(j) + n * uv.getX(k)));
-        const v = Math.floor(height * (l * uv.getY(i) + m * uv.getY(j) + n * uv.getY(k)));
-        for (let ch = 0; ch < 3; ch++)
-          colors[at * 4 + ch] = texture[4 * (v * width + u) + ch] * gain;
+        if (wardrobe) {
+          colors[at * 4] = tint.r * 255 * gain;
+          colors[at * 4 + 1] = tint.g * 255 * gain;
+          colors[at * 4 + 2] = tint.b * 255 * gain;
+        } else {
+          const u = Math.floor(width * (l * uv.getX(i) + m * uv.getX(j) + n * uv.getX(k)));
+          const v = Math.floor(height * (l * uv.getY(i) + m * uv.getY(j) + n * uv.getY(k)));
+          for (let ch = 0; ch < 3; ch++)
+            colors[at * 4 + ch] = texture[4 * (v * width + u) + ch] * gain;
+        }
         colors[at * 4 + 3] = 255;
       }
   }
   for (let y = 0; y < cell; y++)
     for (let x = 0; x < cell; x++) {
       const at = 2 * y * size + 2 * x;
-      const out =
-        (Math.floor(id / columns) * cell + y) * stride + 1 + ((id % columns) * cell + x) * 4;
+      const out = (Math.floor(id / columns) * cell + y) * stride + ((id % columns) * cell + x) * 4;
       const samples = [at, at + 1, at + size, at + size + 1].filter((k) => colors[k * 4 + 3]);
       if (!samples.length) continue;
       for (let ch = 0; ch < 3; ch++)
@@ -100,26 +110,27 @@ function render({ geometry, texture }, id) {
     }
 }
 
-function uint(n) {
-  const b = Buffer.alloc(4);
-  b.writeUInt32BE(n);
-  return b;
-}
-function chunk(type, data) {
-  const contents = Buffer.concat([Buffer.from(type), data]);
-  return Buffer.concat([uint(data.length), contents, uint(crc32(contents))]);
-}
 async function bake() {
-  for (const [id, breed] of breeds.entries()) render(await build(breed), id);
-  const header = Buffer.concat([uint(w), uint(h), Buffer.from([8, 6, 0, 0, 0])]);
+  if (wardrobe) {
+    const { makePiece } = require('../.expo/breeds/wearables');
+    for (const [index, id] of sheetIds.entries()) {
+      const side = designs.Outfits.includes(id);
+      const angle = new Matrix4()
+        .makeRotationX(side ? 0.52 : designs.Collars.includes(id) ? 0.36 : 0.17)
+        .multiply(new Matrix4().makeRotationY(side ? -1.17 : -0.28));
+      render(makePiece(id), index, angle);
+    }
+  } else for (const [id, breed] of breeds.entries()) render(await build(breed), id);
   writeFileSync(
-    examples ? 'docs/breed-examples.png' : 'assets/breeds.png',
-    Buffer.concat([
-      Buffer.from('89504e470d0a1a0a', 'hex'),
-      chunk('IHDR', header),
-      chunk('IDAT', deflateSync(pixels)),
-      chunk('IEND', Buffer.alloc(0)),
-    ]),
+    wardrobe
+      ? 'assets/wardrobe/designs.png'
+      : examples
+        ? 'docs/breed-examples.png'
+        : 'assets/breeds.png',
+    PNG.sync.write(
+      { width: w, height: h, data: pixels },
+      { filterType: 0, deflateLevel: 6, deflateStrategy: 0 },
+    ),
   );
 }
 bake();

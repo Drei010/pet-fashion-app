@@ -12,6 +12,26 @@ Go to **My pets → New pet → Looks**, choose Dog or Cat, and tap **Choose bre
 
 ![Ten examples from the offline breed catalog](docs/breed-examples.png)
 
+## Expanded offline wardrobe
+
+Open **Accessories** or **Try on** and use the arrows next to **Adjust fit**. The first page of each category keeps **None** and the three original pieces. Tap a selected piece to remove it. The 124 choices include 27 hats, 19 glasses, 39 collars and other neck accessories, and 39 outfits. [View the 112 new models](assets/wardrobe/designs.png). Automatic breed matching and photographed items are [planned](PLAN.md#m4-suggest-a-pet-from-the-120-designs).
+
+| Buckle collar | Bow dress | Harness on a Maine Coon |
+| --- | --- | --- |
+| <img src="docs/wardrobe-collars.png" width="220" alt="Mochi wearing the buckle collar"> | <img src="docs/wardrobe-dress.png" width="220" alt="Side view of the bow dress during Walk"> | <img src="docs/wardrobe-harness.png" width="220" alt="Fitted harness and ribbon on a cat"> |
+
+These are local Chrome screenshots at phone dimensions. The browser check selected and saved all 112 additions, adjusted a dress, reloaded a four-piece look, cleared it and reviewed four breed presets. Both Expo native exports included the 12 rigs and preview sheet. Physical iOS and Android performance, visual fit across every breed and native interaction remain unverified. Earlier APK and simulator files predate this wardrobe.
+
+The app builds only the chosen [Three.js designs](src/wearables/index.ts) and releases replaced meshes and materials. Each addition uses a single vertex-colored mesh with 300–3,136 triangles. The largest combination of four new items adds 9,216 triangles. Outfits follow the back anchor with shape-specific clearance. Adjustments can still cause clipping. Standalone exports use the compact dog attachment coordinates and include the anchor name in GLB extras.
+
+With the existing dependencies and Node 24, run these from the project root.
+
+| Command | Result |
+| --- | --- |
+| `npm run test:wardrobe` | Node tests check distinct geometry and thumbnails, save and reload, disposal, all 1,344 new item/rig pairs in four motions and attachment transforms for all 13,440 new item/breed pairs. |
+| `npm run wardrobe:previews` | Rebuild the local preview sheet from the same recipes after changing models or catalog order. |
+| `npm run wardrobe:export` | Write individual GLBs under `build/wardrobe-glb/` by category and reload each with Three.js for validation. These files are optional for external review. |
+
 ## Create and review
 
 1. Start a release build in airplane mode. Go to **My pets → New pet**. Enter a name. Manual setup is available immediately.
@@ -32,7 +52,7 @@ Go to **My pets → New pet → Looks**, choose Dog or Cat, and tap **Choose bre
 - Both release builds compiled. TypeScript and all 61 Playwright tests passed across the logic suite, Chromium, WebKit and Firefox. The [final Android draft](docs/android-m3-draft.png) shows the single left-side patch after offline import. The video, restart and performance checks below used the earlier M3 build. The final revision defaults photo previews to Solid and rejects thin color fringes at the subject boundary.
 - On an iPhone 16e simulator with iOS 27, [camera denial](docs/ios-m3-denied.png) left Import and manual setup available. A separate XCUITest used the system picker to select a [synthetic left profile](docs/ios-m3-left.png) in Detailed Create. The [review](docs/ios-m3-review.png) suggested Standard. After filtering blended edge pixels, the [cat preview](docs/ios-m3-patch.png) had one left patch and zero right patches. A [wardrobe test](docs/ios-m3-wardrobe.png) equipped Beanie, Round, Bow tie and Sailor and returned from Play to Walk.
 - On the Android 15 emulator, [both M2 pets](docs/android-m3-upgrade.png) survived an in-place upgrade. In airplane mode Quick Create chose frame 3 from the original [synthetic clip](tests/fixtures/frames.mp4). Setting the angle to Left suggested Standard and one patch. The test used a solid base, a crown, round glasses, a bow and a bee suit. The [dressed dog](docs/android-m3-outfit.png) reopened after force-stop. The [60-second release run](docs/android-m3-performance.png) on the Apple M4 emulator GPU translator measured 60 FPS average, a 47 FPS low and 18.3 ms p95 with walking, rotation and repeated reactions. Six draws covered 13,090 triangles including the shadow.
-- The [analysis tests](tests/analysis.spec.ts) compare synthetic dog and cat inputs. A face-only reference keeps the preset and creates zero patches. The preferred left profile gives Tall, the right profile Compact. Adding the top view makes two patches, one left and one back. Reversing the side moves the horizontal center from 21% to 79%. The tests also cover missing views, crops, blur, dim light and unavailable masks. The [interaction tests](tests/creation.spec.ts) exercise capture review and corrections, all 12 items, four motions, restart and discard. The [geometry tests](tests/assets.spec.ts) sample each clip at both shape limits for foot and anchor drift.
+- The [analysis tests](tests/analysis.spec.ts) compare synthetic dog and cat inputs. A face-only reference keeps the preset and creates zero patches. The preferred left profile gives Tall, the right profile Compact. Adding the top view makes two patches, one left and one back. Reversing the side moves the horizontal center from 21% to 79%. The tests also cover missing views, crops, blur, dim light and unavailable masks. The [interaction tests](tests/creation.spec.ts) exercise capture review and corrections, the original 12 items, four motions, restart and discard. The [geometry tests](tests/assets.spec.ts) sample each clip at both shape limits for foot and anchor drift.
 - The [60-second iOS simulator run](docs/ios-m3-performance.png) used the Apple Software Renderer with the dressed cat walking, six drags and three Play reactions. The render loop averaged 34 FPS with a lowest one-second interval of 27 FPS and p95 frame time of 34.3 ms. Six draws covered 14,010 triangles including the shadow. This run dipped below 30 FPS. The saved SQLite snapshot had the same checksum before the update, after relaunch and after discarding the dressed draft. The documents folder contained only the database and the two existing coat files.
 - Physical iPhone and Android acceptance is pending. Test real camera permission denial, unavailable cloud-only assets, camera interruption, multi-angle likeness for the same dog and cat against a held-out angle, seams and clipping. Record capture-to-preview time, peak memory, temporary-file cleanup, network activity and a full minute of dressed motion on each phone. Emulator and synthetic results cannot establish those outcomes.
 
@@ -54,8 +74,8 @@ Go to **My pets → New pet → Looks**, choose Dog or Cat, and tap **Choose bre
 
 ## Offline storage and models
 
-- Both sets of six original GLBs share a +Y up, +Z forward rig, a coat atlas and four clips. The template key combines revision, species and shape. The original compact dog uses the `mochi.glb` filename. The catalog contains three choices each for Hats, Glasses, Collars and Outfits.
-- The head, eyes and neck anchors carry rigid pieces. Each body has fitted garment geometry weighted to its back anchor. Each pet retains a separate fit per template revision and item. Position is stored in centimeters, rotation in degrees converted to a quaternion for playback, and scale in percent. Extreme changes can intentionally push a mesh through the body. **Reset fit** restores the authored transform.
+- Both sets of six original GLBs share a +Y up, +Z forward rig, a coat atlas and four clips. The template key combines revision, species and shape. The original compact dog uses the `mochi.glb` filename. Each GLB embeds the three original choices per slot. The [expanded catalog](src/wardrobe.ts) shares the same item and fit keys.
+- The head, eyes and neck anchors carry rigid pieces. The three original garments use skin weights on the back anchor. New pieces attach to the corresponding joint and follow its motion. Each pet retains a separate fit per template revision and item. Position is stored in centimeters, rotation in degrees converted to a quaternion for playback, and scale in percent. Extreme changes can intentionally push a mesh through the body. **Reset fit** restores the authored transform.
 - Native builds save a versioned library snapshot in [SQLite](https://docs.expo.dev/versions/latest/sdk/sqlite/) and private RGBA textures in the app’s documents directory using [FileSystem](https://docs.expo.dev/versions/latest/sdk/filesystem/). Identical recipes share a file. A new texture is written to a temporary file, verified byte for byte and moved into place before the single SQLite write. Startup removes abandoned files and restores missing or damaged coats. Deleting the last reference removes a coat. An unreadable database is never silently replaced. The web test harness uses localStorage and generates textures from the same settings.
 
 ## M2 verification

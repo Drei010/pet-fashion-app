@@ -23,7 +23,7 @@ const { anchorShape } = require('../.expo/breeds/scene/shape.js');
 const { paint } = require('../.expo/breeds/coat.js');
 const { suggest } = require('../.expo/breeds/create/analyze.js');
 const { libraryStore } = require('../.expo/breeds/library.js');
-const { categories, catalog, anchors } = require('../.expo/breeds/wardrobe.js');
+const { categories, embedded, anchors } = require('../.expo/breeds/wardrobe.js');
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const draft = { ...newPet('new'), name: 'Poppy', design: faceted() };
 
@@ -211,7 +211,7 @@ test('120 unique skinned meshes use the bundled clips, bones and all wardrobe an
         anchor.scale.set(fit.x, fit.y, fit.z);
         anchor.position.y += fit.up;
         anchor.position.z += fit.forward;
-        for (const name of catalog[category]) {
+        for (const name of embedded[category]) {
           const piece = scene.getObjectByName(name);
           assert.ok(
             piece.parent === anchor || piece.skeleton?.bones.includes(anchor),

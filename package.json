@@ -9,11 +9,14 @@
     "ios": "expo run:ios --configuration Release --device",
     "android": "expo run:android --variant release --device",
     "typecheck": "tsc --noEmit",
-    "breeds:compile": "tsc --ignoreConfig --target es2022 --module commonjs --moduleResolution node --ignoreDeprecations 6.0 --strict --skipLibCheck --outDir .expo/breeds src/scene/shape.ts src/breeds/select.ts src/library.ts",
+    "breeds:compile": "tsc --ignoreConfig --target es2022 --module commonjs --moduleResolution node --ignoreDeprecations 6.0 --strict --skipLibCheck --outDir .expo/breeds src/wearables/index.ts src/scene/shape.ts src/breeds/select.ts src/library.ts",
     "breeds:previews": "npm run breeds:compile && node tools/render-breeds.cjs && node tools/render-breeds.cjs --examples",
     "test:breeds": "npm run breeds:compile && node --test tests/breeds.test.cjs",
     "test": "playwright test",
-    "build:web": "expo export --platform web --max-workers 2 --output-dir .expo/web-test"
+    "build:web": "expo export --platform web --max-workers 2 --output-dir .expo/web-test",
+    "wardrobe:previews": "npm run breeds:compile && node tools/render-breeds.cjs --wardrobe",
+    "wardrobe:export": "npm run breeds:compile && node tools/export-wardrobe.cjs",
+    "test:wardrobe": "npm run breeds:compile && node --test tests/wardrobe.test.cjs tests/breeds.test.cjs"
   },
   "dependencies": {
     "@expo-google-fonts/nunito": "^0.4.0",
@@ -40,6 +43,7 @@
     "@types/node": "^24.0.0",
     "@types/react": "~19.3.0",
     "@types/three": "~0.180.0",
+    "pngjs": "3.4.0",
     "typescript": "~6.0.3"
   }
 }

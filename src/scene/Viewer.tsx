@@ -1,11 +1,10 @@
-import { anchorShape, shapedGeometry } from './shape';
+import { shapedGeometry } from './shape';
 import { breedById } from '../breeds/catalog';
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { ExpoWebGLRenderingContext } from 'expo-gl';
 import { Platform } from 'react-native';
 import {
   AnimationMixer,
-  Euler,
   LinearFilter,
   SRGBColorSpace,
   DataTexture,
@@ -16,10 +15,10 @@ import {
   Vector3,
 } from 'three';
 import { Canvas, loader, model, useFrame, useLoader } from './fiber';
-import { baseFit, fitKey, template, type Pet, type Template } from '../pets';
+import { template, type Pet, type Template } from '../pets';
 import { width, height } from '../coat';
 import { storage } from '../storage';
-import { anchors, catalog, categories } from '../wardrobe';
+import { wardrobeFor } from '../wearables';
 
 export const initialView = { yaw: 0.58, elevation: 0.18, zoom: 1 };
 export const isSoftwareRenderer = (gpu: string) =>
@@ -116,33 +115,13 @@ function Model({ view, mode, pet, onPlayed, onReady, onFrame }: Props) {
     };
   }, [coat, base, accent, pattern, design?.paint, pet.breed]);
 
+  const wardrobe = useMemo(() => wardrobeFor(scene), [scene]);
+  useLayoutEffect(() => () => wardrobe.dispose(), [wardrobe]);
+
   // Apply the selection before the first frame of the bundled scene.
   useLayoutEffect(() => {
-    for (const category of categories) {
-      const anchor = scene.getObjectByName(anchors[category])!;
-      const origin = (anchor.userData.origin ??= anchor.position.clone());
-      const fit = pet.fits[fitKey(pet, category)] ?? baseFit;
-      const rest = anchorShape(category, design?.form, breed, pet.shape);
-      anchor.position.set(
-        origin.x + fit.x / 100,
-        origin.y + rest.up + fit.y / 100,
-        origin.z + rest.forward + fit.z / 100,
-      );
-      anchor.quaternion.setFromEuler(
-        new Euler(
-          MathUtils.degToRad(fit.rx),
-          MathUtils.degToRad(fit.ry),
-          MathUtils.degToRad(fit.rz),
-        ),
-      );
-      anchor.scale.set(rest.x, rest.y, rest.z).multiplyScalar(fit.scale / 100);
-      for (const id of catalog[category]) {
-        const piece = scene.getObjectByName(id);
-        if (!piece) throw new Error(`Missing accessory: ${id}`);
-        piece.visible = outfit[category] === id;
-      }
-    }
-  }, [scene, outfit, pet]);
+    wardrobe.equip(pet);
+  }, [scene, wardrobe, pet]);
   useEffect(() => {
     const action = mixer.clipAction(animations.find((clip) => clip.name === mode)!);
     if (mode === 'Play') {

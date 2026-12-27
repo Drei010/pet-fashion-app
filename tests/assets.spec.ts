@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { FrameMeter } from '../src/scene/metrics';
-import { anchors, catalog, categories } from '../src/wardrobe';
+import { anchors, embedded as catalog, categories } from '../src/wardrobe';
 import { dimensions } from '../src/design';
 
 for (const file of [
