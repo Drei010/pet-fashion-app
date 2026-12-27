@@ -14,7 +14,18 @@ import type { Category } from './wardrobe';
 import { PhotoSetup, Choice } from './create/PhotoSetup';
 import { Shape, Patches } from './create/DetailTools';
 import type { Zone, Design } from './design';
-import { species, shapes, patterns, colors, type Library, type Pet, type Color } from './pets';
+import {
+  species,
+  shapes,
+  patterns,
+  colors,
+  withSpecies,
+  type Library,
+  type Pet,
+  type Color,
+} from './pets';
+import { BreedButton, BreedPicker } from './breeds/BreedPicker';
+import { breedById } from './breeds/catalog';
 
 const ink = '#164338',
   green = '#176149';
@@ -95,7 +106,7 @@ export function PetList({
                   {p.name}
                 </Text>
                 <Text style={s.muted}>
-                  {p.shape} {p.species.toLowerCase()}
+                  {breedById(p.breed)?.name ?? p.shape + ' ' + p.species.toLowerCase()}
                 </Text>
               </View>
               {p.id === lib.active && <Icon name="check" size={19} />}
@@ -169,12 +180,22 @@ export function Editor({
   erase: () => void;
 }) {
   const [confirm, setConfirm] = useState(false);
+  const [beforeBreed, setBeforeBreed] = useState<Pet>();
   const [capture, setCapture] = useState<'quick' | 'detailed'>();
   const [tab, setTab] = useState<(typeof tabs)[number]>('Looks');
   const [category, setCategory] = useState<Category>('Hats');
   const editDesign = (design: Design) => change({ ...pet, design });
   const { height, width } = useWindowDimensions();
   const size = Math.min(33, (width * 0.88 - 50) / 9 - 3);
+  if (beforeBreed)
+    return (
+      <BreedPicker
+        original={beforeBreed}
+        pet={pet}
+        change={change}
+        close={() => setBeforeBreed(undefined)}
+      />
+    );
   if (confirm)
     return (
       <View style={{ gap: 14 }}>
@@ -277,16 +298,17 @@ export function Editor({
               <Options
                 options={species}
                 value={pet.species}
-                choose={(species) => change({ ...pet, species })}
+                choose={(species) => change(withSpecies(pet, species))}
               />
             </View>
+            <BreedButton pet={pet} open={() => setBeforeBreed(pet)} />
             <Options
               options={shapes}
               value={pet.shape}
               choose={(shape) => change({ ...pet, shape })}
             />
             <Options
-              options={patterns}
+              options={pet.breed ? ['Breed', ...patterns] : patterns}
               value={pet.pattern}
               choose={(pattern) => change({ ...pet, pattern })}
             />

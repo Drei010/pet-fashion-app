@@ -1,4 +1,5 @@
 import { textureKey, validDesign, type Design } from './design';
+import { breedById } from './breeds/catalog';
 import { catalog, categories, type Outfit, type Category } from './wardrobe';
 
 export const species = ['Dog', 'Cat'] as const;
@@ -18,9 +19,10 @@ export const colors = {
 export type Color = keyof typeof colors;
 export type Coat = {
   design?: Design;
+  breed?: string;
   base: Color;
   accent: Color;
-  pattern: (typeof patterns)[number];
+  pattern: (typeof patterns)[number] | 'Breed';
 };
 export const baseFit = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, scale: 100 };
 export type Fit = typeof baseFit;
@@ -36,10 +38,10 @@ export type Template = `${'' | 'v2-'}${Pet['species']}-${Pet['shape']}`;
 export const template = (pet: Pet): Template =>
   `${pet.design ? 'v2-' : ''}${pet.species}-${pet.shape}`;
 export const fitKey = (pet: Pet, category: Category) =>
-  `v${pet.design?.revision ?? 1}/${pet.species}-${pet.shape}/${pet.outfit[category]}`;
+  `v${pet.design?.revision ?? 1}/${pet.species}-${pet.shape}/${pet.breed ? pet.breed + '/' : ''}${pet.outfit[category]}`;
 export const coatFile = (p: Coat) =>
   p.design
-    ? `v2-${textureKey(JSON.stringify([p.design.revision, p.base, p.accent, p.pattern, p.design.paint]))}.rgba`
+    ? `v2-${textureKey(JSON.stringify([p.design.revision, p.base, p.accent, p.pattern, p.design.paint, ...(p.breed ? [p.breed] : [])]))}.rgba`
     : `v1-${p.base}-${p.accent}-${p.pattern}.rgba`;
 export const newPet = (id: string): Pet => ({
   id,
@@ -71,6 +73,16 @@ export function remove(lib: Library, id: string): Library {
   return { ...lib, pets, active: lib.active === id ? (pets[0]?.id ?? null) : lib.active };
 }
 
+export function withSpecies(pet: Pet, species: Pet['species']): Pet {
+  if (pet.species === species) return pet;
+  return {
+    ...pet,
+    species,
+    breed: undefined,
+    pattern: pet.pattern === 'Breed' ? 'Classic' : pet.pattern,
+  };
+}
+
 // Reject unreadable snapshots before saving or pruning any files.
 export function parseLibrary(raw: string): Library {
   const lib: Library = JSON.parse(raw);
@@ -87,7 +99,8 @@ export function parseLibrary(raw: string): Library {
         p.name.trim() &&
         species.includes(p.species) &&
         shapes.includes(p.shape) &&
-        patterns.includes(p.pattern) &&
+        (p.breed === undefined || (p.design && breedById(p.breed)?.species === p.species)) &&
+        (p.pattern === 'Breed' ? !!p.breed : patterns.includes(p.pattern)) &&
         (p.design === undefined || validDesign(p.design)) &&
         Object.hasOwn(colors, p.base) &&
         Object.hasOwn(colors, p.accent) &&

@@ -1,5 +1,5 @@
 import { faceted, type Patch, type Zone } from '../design';
-import { colors, type Color, type Pet } from '../pets';
+import { colors, withSpecies, type Color, type Pet } from '../pets';
 
 export const views = ['Front', 'Right', 'Left', 'Top', 'Rear'] as const;
 export type Angle = (typeof views)[number];
@@ -285,9 +285,8 @@ export function suggest(album: Album, original: Pet, preferred: 'Left' | 'Right'
   if (top) form.width = step((top.cue.ratio - 0.52) * 2);
   const animal = shots.map((x) => x.shot.frame.animal).find((a) => a === 'Dog' || a === 'Cat');
   return {
-    ...original,
+    ...withSpecies(original, animal ?? original.species),
     design,
-    species: animal ?? original.species,
     shape: profile && !profile.shot.legsHidden ? profile.cue.shape : original.shape,
     base: nearest(paint.coat),
     accent: nearest(paint.marks),

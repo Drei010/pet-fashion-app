@@ -14,7 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Ellipse, Circle, G } from 'react-native-svg';
 import { Icon } from '../Artwork';
-import type { Pet } from '../pets';
+import { withSpecies, type Pet } from '../pets';
 import {
   analyze,
   box,
@@ -572,7 +572,7 @@ export function PhotoSetup({
             label="Preview pet"
             active
             disabled={!count || !confirm || busy || (!species && !suggestedSpecies)}
-            press={() => apply({ ...settings, species: species ?? settings.species })}
+            press={() => apply(withSpecies(settings, species ?? settings.species))}
           />
         </View>
       </View>

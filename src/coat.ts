@@ -1,4 +1,6 @@
 import { colors, type Coat } from './pets';
+import { breedById } from './breeds/catalog';
+import { marking, swatches } from './breeds/pattern';
 
 export const width = 256,
   height = 128;
@@ -9,27 +11,34 @@ function rgb(hex: string) {
   return [0, 2, 4].map((i) => 255 * (parseInt(hex.slice(i, i + 2), 16) / 255) ** 1.2);
 }
 
-export function paint({ base, accent, pattern, design }: Coat) {
+export function paint({ base, accent, pattern, design, breed }: Coat) {
   const solid = pattern === 'Solid';
   const custom = design?.paint;
   const primary = custom?.coat ?? colors[base],
     secondary = solid ? primary : (custom?.marks ?? colors[accent]);
+  const profile = breedById(breed);
+  const style = pattern === 'Breed' ? profile : undefined;
+  const trim = style && swatches(style, primary, secondary);
   const tiles = [
     primary,
-    'B45524',
+    profile?.species === 'Dog'
+      ? style?.pattern === 'tan' || style?.pattern === 'saddle'
+        ? 'C7753C'
+        : 'DBAE8A'
+      : 'B45524',
     secondary,
     'FFFCF2',
     'F89983',
     '4C2721',
-    '351E22',
+    profile?.species === 'Dog' ? profile.iris : '351E22',
     '231923',
     'FFFFFF',
     'FC6C79',
     'EA4C38',
-    'B83328',
-    'FFD14B',
+    trim?.paws ?? 'B83328',
+    trim?.muzzle ?? 'FFD14B',
     'FFD595',
-    '37242A',
+    profile?.species === 'Dog' ? '17131B' : '37242A',
     'EF9524',
     'A583EC',
     '7550B1',
@@ -40,11 +49,13 @@ export function paint({ base, accent, pattern, design }: Coat) {
     '253450',
     'FB6391',
     'B63060',
-    '6FDEC2',
+    profile?.iris ?? '6FDEC2',
     '077367',
     'FFE890',
-    custom?.chest ?? secondary,
-    custom?.tip ?? secondary,
+    custom?.chest ?? trim?.bib ?? secondary,
+    custom?.tip ?? trim?.tail ?? secondary,
+    trim?.ear ?? primary,
+    trim?.dark ?? primary,
   ].map(rgb);
   const patches = custom?.patches.map((p) => ({ ...p, rgb: rgb(p.color) })) ?? [];
   const bytes = new Uint8Array(width * height * 4);
@@ -55,7 +66,8 @@ export function paint({ base, accent, pattern, design }: Coat) {
       let shade: number[],
         light = 1;
       if (j >= 96) {
-        shade = tiles[min(design ? 29 : 27, (i >> 4) + (j >= 112 ? 16 : 0))];
+        const tile = min(profile ? 31 : design ? 29 : 27, (i >> 4) + (j >= 112 ? 16 : 0));
+        shade = tiles[profile && !trim && (tile === 11 || tile === 12) ? 2 : tile];
       } else {
         const face = i < 128;
         const a = abs((i % 128) / 127 - 0.5) * 2 * PI;
@@ -74,7 +86,8 @@ export function paint({ base, accent, pattern, design }: Coat) {
               (a - 1.82) ** 2 + (h - 0.44) ** 2 < 0.12
             : sin(8 * a + 1.35 * sin(h * 5)) + cos(h * 10 + a * 1.6) > 1.08 || h < -0.57;
         }
-        shade = tiles[cheeks || mark ? 2 : 0];
+        shade =
+          tiles[style ? marking(style.pattern, face, a, h, i % 128 < 64) : cheeks || mark ? 2 : 0];
         if (patches.length) {
           // Project the two UV spheres onto the reviewed camera planes.
           // Pet left is +X. The nose (+Z) points up in a top view.

@@ -6,6 +6,12 @@ Make a faceted dog or cat from a photo, short video, several views or manual cho
 | --- | --- | --- |
 | <img src="docs/android-m3-frames.png" width="220" alt="The clear middle frame selected from a synthetic test video"> | <img src="docs/android-m3-profile.png" width="220" alt="Toast with a dark patch on the left side"> | <img src="docs/android-m3-restart.png" width="220" alt="Toast wearing a crown, round glasses, bow and bee suit after restarting"> |
 
+## Breed picker
+
+Go to **My pets → New pet → Looks**, choose Dog or Cat, and tap **Choose breed**. Preview any of 60 dogs and 60 cats offline. Use **Keep coat** to retain photo colors and patches. Tap **Apply** and then **Save**. See the [designs, size sources and testing guide](docs/BREEDS.md).
+
+![Ten examples from the offline breed catalog](docs/breed-examples.png)
+
 ## Create and review
 
 1. Start a release build in airplane mode. Go to **My pets → New pet**. Enter a name. Manual setup is available immediately.

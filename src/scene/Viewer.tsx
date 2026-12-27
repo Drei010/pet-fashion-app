@@ -1,4 +1,5 @@
 import { anchorShape, shapedGeometry } from './shape';
+import { breedById } from '../breeds/catalog';
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { ExpoWebGLRenderingContext } from 'expo-gl';
 import { Platform } from 'react-native';
@@ -10,7 +11,7 @@ import {
   DataTexture,
   LoopOnce,
   MathUtils,
-  Mesh,
+  SkinnedMesh,
   MeshStandardMaterial,
   Vector3,
 } from 'three';
@@ -51,6 +52,8 @@ function shadowMap() {
 
 function Model({ view, mode, pet, onPlayed, onReady, onFrame }: Props) {
   const { outfit, base, accent, pattern, design } = pet;
+  const breed = breedById(pet.breed);
+  const covered = breed?.fur === 'topknot' && !!outfit.Hats;
   const { scene, animations: clips } = useLoader(loader, model(template(pet)));
   // Blender samples even unkeyed bones. Leave fit transforms under user control.
   const animations = useMemo(
@@ -66,7 +69,7 @@ function Model({ view, mode, pet, onPlayed, onReady, onFrame }: Props) {
   const shade = useMemo(shadowMap, []);
   const current = useRef({ ...initialView });
   const renderer = useRef('');
-  const coat = scene.getObjectByName('Coat') as Mesh | undefined;
+  const coat = scene.getObjectByName('Coat') as SkinnedMesh | undefined;
   if (!coat || !(coat.material as MeshStandardMaterial).map) {
     throw new Error('Incomplete bundled model');
   }
@@ -74,19 +77,29 @@ function Model({ view, mode, pet, onPlayed, onReady, onFrame }: Props) {
   useLayoutEffect(() => {
     if (!design) return;
     const original = coat.geometry;
-    const adjusted = shapedGeometry(original, coat.morphTargetDictionary!, design.form);
+    const adjusted = shapedGeometry(
+      original,
+      coat.morphTargetDictionary!,
+      design.form,
+      breed && {
+        breed,
+        shape: pet.shape,
+        covered,
+        bones: coat.skeleton.bones.map((b) => b.name),
+      },
+    );
     coat.geometry = adjusted;
     return () => {
       coat.geometry = original;
       adjusted.dispose();
     };
-  }, [coat, design?.form]);
+  }, [coat, design?.form, breed, pet.shape, covered]);
   useLayoutEffect(() => {
     const original = coat.material as MeshStandardMaterial;
     // The other meshes share the atlas, so only replace the coat material.
     const material = original.clone();
     const texture = new DataTexture(
-      storage.texture({ base, accent, pattern, design }),
+      storage.texture({ base, accent, pattern, design, breed: pet.breed }),
       width,
       height,
     );
@@ -101,7 +114,7 @@ function Model({ view, mode, pet, onPlayed, onReady, onFrame }: Props) {
       material.dispose();
       texture.dispose();
     };
-  }, [coat, base, accent, pattern, design?.paint]);
+  }, [coat, base, accent, pattern, design?.paint, pet.breed]);
 
   // Apply the selection before the first frame of the bundled scene.
   useLayoutEffect(() => {
@@ -109,10 +122,10 @@ function Model({ view, mode, pet, onPlayed, onReady, onFrame }: Props) {
       const anchor = scene.getObjectByName(anchors[category])!;
       const origin = (anchor.userData.origin ??= anchor.position.clone());
       const fit = pet.fits[fitKey(pet, category)] ?? baseFit;
-      const rest = anchorShape(category, design?.form);
+      const rest = anchorShape(category, design?.form, breed, pet.shape);
       anchor.position.set(
         origin.x + fit.x / 100,
-        origin.y + fit.y / 100,
+        origin.y + rest.up + fit.y / 100,
         origin.z + rest.forward + fit.z / 100,
       );
       anchor.quaternion.setFromEuler(
@@ -122,7 +135,7 @@ function Model({ view, mode, pet, onPlayed, onReady, onFrame }: Props) {
           MathUtils.degToRad(fit.rz),
         ),
       );
-      anchor.scale.set(rest.x, 1, rest.z).multiplyScalar(fit.scale / 100);
+      anchor.scale.set(rest.x, rest.y, rest.z).multiplyScalar(fit.scale / 100);
       for (const id of catalog[category]) {
         const piece = scene.getObjectByName(id);
         if (!piece) throw new Error(`Missing accessory: ${id}`);
@@ -176,7 +189,9 @@ function Model({ view, mode, pet, onPlayed, onReady, onFrame }: Props) {
     );
     camera.lookAt(0, center, 0);
     // Leave room for the nose and wagging tail when Mochi turns sideways.
-    const span = 3.65 + 0.65 * Math.sin(pose.yaw) ** 4;
+    const span = breed
+      ? 4.1 + (1.4 + Math.max(0, breed.length - 1) * 2) * Math.sin(pose.yaw) ** 4
+      : 3.65 + 0.65 * Math.sin(pose.yaw) ** 4;
     camera.zoom = Math.min(size.width / span, size.height / (3.94 + extra)) * pose.zoom;
     camera.updateProjectionMatrix();
     const { calls, triangles } = gl.info.render;

@@ -9,6 +9,9 @@
     "ios": "expo run:ios --configuration Release --device",
     "android": "expo run:android --variant release --device",
     "typecheck": "tsc --noEmit",
+    "breeds:compile": "tsc --ignoreConfig --target es2022 --module commonjs --moduleResolution node --ignoreDeprecations 6.0 --strict --skipLibCheck --outDir .expo/breeds src/scene/shape.ts src/breeds/select.ts src/library.ts",
+    "breeds:previews": "npm run breeds:compile && node tools/render-breeds.cjs && node tools/render-breeds.cjs --examples",
+    "test:breeds": "npm run breeds:compile && node --test tests/breeds.test.cjs",
     "test": "playwright test",
     "build:web": "expo export --platform web --max-workers 2 --output-dir .expo/web-test"
   },
