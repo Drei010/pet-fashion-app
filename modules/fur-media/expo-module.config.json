@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["FurMediaModule"] },
+  "android": { "modules": ["com.furbihis.media.FurMediaModule"] }
+}

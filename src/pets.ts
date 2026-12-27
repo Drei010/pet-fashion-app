@@ -1,3 +1,4 @@
+import { textureKey, validDesign, type Design } from './design';
 import { catalog, categories, type Outfit, type Category } from './wardrobe';
 
 export const species = ['Dog', 'Cat'] as const;
@@ -15,7 +16,12 @@ export const colors = {
   Snow: 'FFFCFC',
 };
 export type Color = keyof typeof colors;
-export type Coat = { base: Color; accent: Color; pattern: (typeof patterns)[number] };
+export type Coat = {
+  design?: Design;
+  base: Color;
+  accent: Color;
+  pattern: (typeof patterns)[number];
+};
 export const baseFit = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, scale: 100 };
 export type Fit = typeof baseFit;
 export type Pet = Coat & {
@@ -26,11 +32,15 @@ export type Pet = Coat & {
   outfit: Outfit;
   fits: Record<string, Fit>;
 };
-export type Template = `${Pet['species']}-${Pet['shape']}`;
-export const template = (pet: Pet): Template => `${pet.species}-${pet.shape}`;
+export type Template = `${'' | 'v2-'}${Pet['species']}-${Pet['shape']}`;
+export const template = (pet: Pet): Template =>
+  `${pet.design ? 'v2-' : ''}${pet.species}-${pet.shape}`;
 export const fitKey = (pet: Pet, category: Category) =>
-  `v1/${template(pet)}/${pet.outfit[category]}`;
-export const coatFile = (p: Coat) => `v1-${p.base}-${p.accent}-${p.pattern}.rgba`;
+  `v${pet.design?.revision ?? 1}/${pet.species}-${pet.shape}/${pet.outfit[category]}`;
+export const coatFile = (p: Coat) =>
+  p.design
+    ? `v2-${textureKey(JSON.stringify([p.design.revision, p.base, p.accent, p.pattern, p.design.paint]))}.rgba`
+    : `v1-${p.base}-${p.accent}-${p.pattern}.rgba`;
 export const newPet = (id: string): Pet => ({
   id,
   name: '',
@@ -78,6 +88,7 @@ export function parseLibrary(raw: string): Library {
         species.includes(p.species) &&
         shapes.includes(p.shape) &&
         patterns.includes(p.pattern) &&
+        (p.design === undefined || validDesign(p.design)) &&
         Object.hasOwn(colors, p.base) &&
         Object.hasOwn(colors, p.accent) &&
         categories.every(

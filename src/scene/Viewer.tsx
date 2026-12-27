@@ -1,3 +1,4 @@
+import { anchorShape, shapedGeometry } from './shape';
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { ExpoWebGLRenderingContext } from 'expo-gl';
 import { Platform } from 'react-native';
@@ -49,7 +50,7 @@ function shadowMap() {
 }
 
 function Model({ view, mode, pet, onPlayed, onReady, onFrame }: Props) {
-  const { outfit, base, accent, pattern } = pet;
+  const { outfit, base, accent, pattern, design } = pet;
   const { scene, animations: clips } = useLoader(loader, model(template(pet)));
   // Blender samples even unkeyed bones. Leave fit transforms under user control.
   const animations = useMemo(
@@ -71,10 +72,24 @@ function Model({ view, mode, pet, onPlayed, onReady, onFrame }: Props) {
   }
 
   useLayoutEffect(() => {
+    if (!design) return;
+    const original = coat.geometry;
+    const adjusted = shapedGeometry(original, coat.morphTargetDictionary!, design.form);
+    coat.geometry = adjusted;
+    return () => {
+      coat.geometry = original;
+      adjusted.dispose();
+    };
+  }, [coat, design?.form]);
+  useLayoutEffect(() => {
     const original = coat.material as MeshStandardMaterial;
     // The other meshes share the atlas, so only replace the coat material.
     const material = original.clone();
-    const texture = new DataTexture(storage.texture({ base, accent, pattern }), width, height);
+    const texture = new DataTexture(
+      storage.texture({ base, accent, pattern, design }),
+      width,
+      height,
+    );
     texture.colorSpace = SRGBColorSpace;
     texture.magFilter = LinearFilter;
     texture.minFilter = LinearFilter;
@@ -86,7 +101,7 @@ function Model({ view, mode, pet, onPlayed, onReady, onFrame }: Props) {
       material.dispose();
       texture.dispose();
     };
-  }, [coat, base, accent, pattern]);
+  }, [coat, base, accent, pattern, design?.paint]);
 
   // Apply the selection before the first frame of the bundled scene.
   useLayoutEffect(() => {
@@ -94,7 +109,12 @@ function Model({ view, mode, pet, onPlayed, onReady, onFrame }: Props) {
       const anchor = scene.getObjectByName(anchors[category])!;
       const origin = (anchor.userData.origin ??= anchor.position.clone());
       const fit = pet.fits[fitKey(pet, category)] ?? baseFit;
-      anchor.position.set(origin.x + fit.x / 100, origin.y + fit.y / 100, origin.z + fit.z / 100);
+      const rest = anchorShape(category, design?.form);
+      anchor.position.set(
+        origin.x + fit.x / 100,
+        origin.y + fit.y / 100,
+        origin.z + rest.forward + fit.z / 100,
+      );
       anchor.quaternion.setFromEuler(
         new Euler(
           MathUtils.degToRad(fit.rx),
@@ -102,7 +122,7 @@ function Model({ view, mode, pet, onPlayed, onReady, onFrame }: Props) {
           MathUtils.degToRad(fit.rz),
         ),
       );
-      anchor.scale.setScalar(fit.scale / 100);
+      anchor.scale.set(rest.x, 1, rest.z).multiplyScalar(fit.scale / 100);
       for (const id of catalog[category]) {
         const piece = scene.getObjectByName(id);
         if (!piece) throw new Error(`Missing accessory: ${id}`);

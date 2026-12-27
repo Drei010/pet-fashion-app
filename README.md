@@ -1,6 +1,36 @@
-# FurBihis · M2 · Local pets and wardrobe
+# FurBihis · M3 · Low-poly pets from photos
 
-Make a dog or cat, change its appearance and dress it entirely on the device. No account, camera permission, API key, cloud credit or first-run download is needed. The [plan](PLAN.md) puts photo and video input in M3.
+Make a faceted dog or cat from a photo, short video, several views or manual choices. Photos guide a bundled rig's shape and colors. Three.js renders and animates the result. Creation and dressing work locally without an account, backend, API key or paid credits. See the [M3 plan and acceptance checks](PLAN.md#m3-low-poly-pets-from-photos).
+
+| Choose a frame | Check the patch | Reopen offline |
+| --- | --- | --- |
+| <img src="docs/android-m3-frames.png" width="220" alt="The clear middle frame selected from a synthetic test video"> | <img src="docs/android-m3-profile.png" width="220" alt="Toast with a dark patch on the left side"> | <img src="docs/android-m3-restart.png" width="220" alt="Toast wearing a crown, round glasses, bow and bee suit after restarting"> |
+
+## Create and review
+
+1. Start a release build in airplane mode. Go to **My pets → New pet**. Enter a name. Manual setup is available immediately.
+2. **Quick Create** takes one photo or a video up to ten seconds long. Import a local file or use the system camera. Review the clearest of up to five sampled frames or choose another. For a portrait, use **Face only**. For a profile, select the pet’s side and use **Reverse profile** if needed.
+3. **Detailed Create** guides front, right, left, top and optional rear views. Photograph one standing pet in even light without clothing. Follow each outline from the pet’s perspective. Use **Keep & next**, skip angles, retake or swap mislabeled views. A failed import leaves the other views intact.
+4. **Crop** isolates one subject. Tap two corners for **Mark region** to place markings relative to the face or torso. Tap to sample coat and marking colors. On a side view, mark the belly line, muzzle and tail, or choose **Legs hidden** to keep the preset. Scroll to review estimates, confirm species and angles, then choose **Preview pet**.
+5. Adjust leg height in **Looks**, refine seven proportions in **Shape** and edit up to 24 **Patches** by region. The solid base retains individual patches. Pick a different pattern to layer preset markings. Use **Try on** for the four motions, accessories and fit. **Done** returns to the draft. **Save** commits the pet and its fits. **Cancel** leaves saved data unchanged.
+
+### How the offline preview works
+
+- The [local Expo module](modules/fur-media) calls the system camera and file pickers. Rebuild the native app after upgrading from M2. The M2 binary and Expo Go lack this module. Android delegates capture to the camera app and requests local documents. iOS uses the system photo picker and asks for camera access on demand. A video capture may also request microphone permission. Audio is unused.
+- iOS can use Vision animal recognition and, on iOS 17 or later, a foreground mask. Android, web and the fallback path estimate the subject from border colors and connected regions. On those paths the user identifies the species. The foreground estimate can include background objects or miss similarly colored fur. Low light, blur and subject warnings are advisory. Crop, retake or use manual setup. DeepLab weights are excluded pending license, label and device validation.
+- The [analysis](src/create/analyze.ts) uses a 64 × 64 grid with bounded previews, color medians, local contrast and reviewed reference points. The results are editable estimates. Similar poses, simple backgrounds and tight region boxes help. Source media, preview frames and masks stay outside the saved recipe. The app clears its temporary capture files on completion and checks for interrupted captures at startup. Original library assets stay intact.
+- Existing M2 pets still use their original six models and fit keys. The six new rigs have 3,928 dog or 4,040 cat triangles before clothing. The [shape code](src/scene/shape.ts) applies authored morph deltas in the bind pose and adjusts the anchors before user offsets. Changes to the coat recipe invalidate its private texture cache.
+
+### M3 evidence and remaining checks
+
+- Both release builds compiled. TypeScript and all 61 Playwright tests passed across the logic suite, Chromium, WebKit and Firefox. The [final Android draft](docs/android-m3-draft.png) shows the single left-side patch after offline import. The video, restart and performance checks below used the earlier M3 build. The final revision defaults photo previews to Solid and rejects thin color fringes at the subject boundary.
+- On an iPhone 16e simulator with iOS 27, [camera denial](docs/ios-m3-denied.png) left Import and manual setup available. A separate XCUITest used the system picker to select a [synthetic left profile](docs/ios-m3-left.png) in Detailed Create. The [review](docs/ios-m3-review.png) suggested Standard. After filtering blended edge pixels, the [cat preview](docs/ios-m3-patch.png) had one left patch and zero right patches. A [wardrobe test](docs/ios-m3-wardrobe.png) equipped Beanie, Round, Bow tie and Sailor and returned from Play to Walk.
+- On the Android 15 emulator, [both M2 pets](docs/android-m3-upgrade.png) survived an in-place upgrade. In airplane mode Quick Create chose frame 3 from the original [synthetic clip](tests/fixtures/frames.mp4). Setting the angle to Left suggested Standard and one patch. The test used a solid base, a crown, round glasses, a bow and a bee suit. The [dressed dog](docs/android-m3-outfit.png) reopened after force-stop. The [60-second release run](docs/android-m3-performance.png) on the Apple M4 emulator GPU translator measured 60 FPS average, a 47 FPS low and 18.3 ms p95 with walking, rotation and repeated reactions. Six draws covered 13,090 triangles including the shadow.
+- The [analysis tests](tests/analysis.spec.ts) compare synthetic dog and cat inputs. A face-only reference keeps the preset and creates zero patches. The preferred left profile gives Tall, the right profile Compact. Adding the top view makes two patches, one left and one back. Reversing the side moves the horizontal center from 21% to 79%. The tests also cover missing views, crops, blur, dim light and unavailable masks. The [interaction tests](tests/creation.spec.ts) exercise capture review and corrections, all 12 items, four motions, restart and discard. The [geometry tests](tests/assets.spec.ts) sample each clip at both shape limits for foot and anchor drift.
+- The [60-second iOS simulator run](docs/ios-m3-performance.png) used the Apple Software Renderer with the dressed cat walking, six drags and three Play reactions. The render loop averaged 34 FPS with a lowest one-second interval of 27 FPS and p95 frame time of 34.3 ms. Six draws covered 14,010 triangles including the shadow. This run dipped below 30 FPS. The saved SQLite snapshot had the same checksum before the update, after relaunch and after discarding the dressed draft. The documents folder contained only the database and the two existing coat files.
+- Physical iPhone and Android acceptance is pending. Test real camera permission denial, unavailable cloud-only assets, camera interruption, multi-angle likeness for the same dog and cat against a held-out angle, seams and clipping. Record capture-to-preview time, peak memory, temporary-file cleanup, network activity and a full minute of dressed motion on each phone. Emulator and synthetic results cannot establish those outcomes.
+
+## Manual setup and wardrobe
 
 | Create a pet | Try on a look | Compare fits |
 | --- | --- | --- |
@@ -18,7 +48,7 @@ Make a dog or cat, change its appearance and dress it entirely on the device. No
 
 ## Offline storage and models
 
-- Six original, immutable GLBs share a +Y up, +Z forward rig, a coat atlas and four clips. The local template key combines species and shape. The compact dog uses the original `mochi.glb` filename. The catalog contains three choices each for Hats, Glasses, Collars and Outfits. Three.js renders these authored models and animates the skeleton.
+- Both sets of six original GLBs share a +Y up, +Z forward rig, a coat atlas and four clips. The template key combines revision, species and shape. The original compact dog uses the `mochi.glb` filename. The catalog contains three choices each for Hats, Glasses, Collars and Outfits.
 - The head, eyes and neck anchors carry rigid pieces. Each body has fitted garment geometry weighted to its back anchor. Each pet retains a separate fit per template revision and item. Position is stored in centimeters, rotation in degrees converted to a quaternion for playback, and scale in percent. Extreme changes can intentionally push a mesh through the body. **Reset fit** restores the authored transform.
 - Native builds save a versioned library snapshot in [SQLite](https://docs.expo.dev/versions/latest/sdk/sqlite/) and private RGBA textures in the app’s documents directory using [FileSystem](https://docs.expo.dev/versions/latest/sdk/filesystem/). Identical recipes share a file. A new texture is written to a temporary file, verified byte for byte and moved into place before the single SQLite write. Startup removes abandoned files and restores missing or damaged coats. Deleting the last reference removes a coat. An unreadable database is never silently replaced. The web test harness uses localStorage and generates textures from the same settings.
 
@@ -50,11 +80,11 @@ The iOS simulator ran below 30 FPS. Software renderers use a smaller 3D surface 
 
 The local APK targets ARM64 phones and declares Android API 24 as its minimum. It is a release-mode build using the generated development signing key for device testing. Its signature verified and its manifest omits Android's internet permission. Transfer the APK over USB and open it on the phone, or use USB debugging with an authorized computer.
 
-The APK is a local build artifact. For a fresh checkout, follow the build steps below. If you already have `build/FurBihis-M2-motion-arm64.apk`, run these commands from the project root on macOS to install it without launching it. Replace SERIAL with the physical device ID shown by the first command.
+The APK is a local build artifact. For a fresh checkout, follow the build steps below. If you already have `build/FurBihis-M3-arm64.apk`, run these commands from the project root on macOS to install it without launching it. Replace SERIAL with the physical device ID shown by the first command.
 
 ```sh
 "$HOME/Library/Android/sdk/platform-tools/adb" devices
-"$HOME/Library/Android/sdk/platform-tools/adb" -s SERIAL install -r build/FurBihis-M2-motion-arm64.apk
+"$HOME/Library/Android/sdk/platform-tools/adb" -s SERIAL install -r build/FurBihis-M3-arm64.apk
 ```
 
 To rebuild, use JDK 17 and the Android SDK. The paths below match this Mac. For a fresh checkout run `npm ci` first.
@@ -72,7 +102,7 @@ For an ordinary connected run, `npm run android` builds, installs and launches o
 
 ## iPhone
 
-Use an iPhone with iOS 16.4 or later. If updating an existing M1 checkout, run `npm ci` and `(cd ios && pod install)` to link SQLite and Crypto.
+Use an iPhone with iOS 16.4 or later. When updating an existing checkout, run `npx expo prebuild --platform ios` to link the local media module and add the camera and microphone usage descriptions.
 
 Xcode must [sign a device build](https://developer.apple.com/documentation/xcode/running-your-app-in-simulator-or-on-a-device) before installation. Connect the unlocked iPhone by USB, trust the Mac, and enable Developer Mode on the phone. Initial provisioning can need internet access.
 
@@ -94,10 +124,10 @@ npx playwright test
 
 Playwright serves the exported web preview on loopback. It checks local asset structure and frame calculations, exercises the controls, and captures success and failure states in `test-screenshots/`. Browser results do not measure native GPU performance. For interactive browser development, run `npm run web`. Use the mouse wheel to zoom.
 
-The packaged GLBs need no authoring tools at runtime. To regenerate all six rigs and the catalog thumbnails locally using Blender 5.2, run the following from the project root.
+The packaged GLBs need no authoring tools at runtime. To regenerate only the six M3 rigs in Blender 5.2, use the faceted flag. Omitting it regenerates the M2 assets and catalog thumbnails.
 
 ```sh
-/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 --python tools/mochi.py
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 --python tools/mochi.py -- --faceted
 ```
 
 Nunito is bundled under the [SIL Open Font License](assets/Nunito-OFL.txt).

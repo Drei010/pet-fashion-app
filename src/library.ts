@@ -29,7 +29,7 @@ export function libraryStore(db: Metadata, files?: Files) {
   function prune(names: Set<string>) {
     if (!files) return;
     for (const name of files.list()) {
-      if (!names.has(name) && /^v\d+-[A-Za-z-]+\.rgba(\.tmp)?$/.test(name)) {
+      if (!names.has(name) && /^v\d+-[A-Za-z0-9-]+\.rgba(\.tmp)?$/.test(name)) {
         verified.delete(name);
         files.remove(name);
       }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -9,6 +9,11 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Icon } from './Artwork';
+import { Accessories } from './Accessories';
+import type { Category } from './wardrobe';
+import { PhotoSetup, Choice } from './create/PhotoSetup';
+import { Shape, Patches } from './create/DetailTools';
+import type { Zone, Design } from './design';
 import { species, shapes, patterns, colors, type Library, type Pet, type Color } from './pets';
 
 const ink = '#164338',
@@ -73,7 +78,12 @@ export function PetList({
               onPress={() => select(p)}
               style={[s.row, { flex: 1 }]}
             >
-              <View style={[s.badge, { backgroundColor: '#' + colors[p.base] }]}>
+              <View
+                style={[
+                  s.badge,
+                  { backgroundColor: '#' + (p.design?.paint.coat ?? colors[p.base]) },
+                ]}
+              >
                 <Icon
                   name="paw"
                   size={22}
@@ -138,6 +148,7 @@ function Options<T extends string>({
   );
 }
 
+const tabs = ['Looks', 'Shape', 'Patches', 'Try on'] as const;
 export function Editor({
   pet,
   existing,
@@ -145,7 +156,11 @@ export function Editor({
   save,
   cancel,
   erase,
+  motions,
+  turn,
 }: {
+  motions: ReactNode;
+  turn: (zone?: Zone) => void;
   pet: Pet;
   existing: boolean;
   change: (p: Pet) => void;
@@ -154,6 +169,10 @@ export function Editor({
   erase: () => void;
 }) {
   const [confirm, setConfirm] = useState(false);
+  const [capture, setCapture] = useState<'quick' | 'detailed'>();
+  const [tab, setTab] = useState<(typeof tabs)[number]>('Looks');
+  const [category, setCategory] = useState<Category>('Hats');
+  const editDesign = (design: Design) => change({ ...pet, design });
   const { height, width } = useWindowDimensions();
   const size = Math.min(33, (width * 0.88 - 50) / 9 - 3);
   if (confirm)
@@ -169,86 +188,179 @@ export function Editor({
         </View>
       </View>
     );
+  if (tab === 'Try on')
+    return (
+      <View>
+        <Accessories
+          category={category}
+          compact
+          pet={pet}
+          onCategory={(next) => {
+            if (!next) {
+              setTab('Looks');
+              turn();
+              return;
+            }
+            setCategory(next);
+            turn(next === 'Outfits' ? 'Left' : undefined);
+          }}
+          onChange={(outfit) => change({ ...pet, outfit })}
+          onFit={(key, fit) => change({ ...pet, fits: { ...pet.fits, [key]: fit } })}
+        />
+        {motions}
+      </View>
+    );
   return (
     <View>
+      {capture && (
+        <PhotoSetup
+          pet={pet}
+          detailed={capture === 'detailed'}
+          cancel={() => setCapture(undefined)}
+          apply={(p) => {
+            change(p);
+            setCapture(undefined);
+            turn();
+          }}
+        />
+      )}
       <View style={s.row}>
         <Text style={s.title}>{existing ? 'Edit pet' : 'New pet'}</Text>
         <Action label="Cancel" run={cancel} />
         <Action label="Save" primary disabled={!pet.name.trim()} run={save} />
       </View>
+      {pet.design && (
+        <View style={{ marginTop: 8 }}>
+          <Options
+            options={tabs}
+            value={tab}
+            choose={(next) => {
+              setTab(next);
+              turn(next === 'Patches' ? 'Face' : undefined);
+            }}
+          />
+        </View>
+      )}
       <ScrollView
-        style={{ maxHeight: height * 0.36, marginTop: 10 }}
+        key={tab}
+        style={[
+          { marginTop: 10 },
+          pet.design ? { height: height * 0.31 } : { maxHeight: height * 0.36 },
+        ]}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ gap: 9 }}
       >
-        <View style={s.row}>
-          <TextInput
-            accessibilityLabel="Pet name"
-            style={s.input}
-            placeholder="Pet name"
-            placeholderTextColor="#658075"
-            maxLength={24}
-            value={pet.name}
-            onChangeText={(name) => change({ ...pet, name })}
-            returnKeyType="done"
-            autoCorrect={false}
-          />
-          <Options
-            options={species}
-            value={pet.species}
-            choose={(species) => change({ ...pet, species })}
-          />
-        </View>
-        <Options options={shapes} value={pet.shape} choose={(shape) => change({ ...pet, shape })} />
-        <Options
-          options={patterns}
-          value={pet.pattern}
-          choose={(pattern) => change({ ...pet, pattern })}
-        />
-        {(['base', 'accent'] as const).map((kind) => {
-          if (kind === 'accent' && pet.pattern === 'Solid') return null;
-          const label = kind === 'base' ? 'Coat' : 'Marks';
-          return (
-            <View key={kind} style={s.palette}>
-              <Text style={[s.text, { width: 50, fontSize: 13 }]}>{label}</Text>
-              {(Object.keys(colors) as Color[]).map((color) => {
-                const selected = pet[kind] === color;
-                return (
-                  <Pressable
-                    key={color}
-                    style={s.dot}
-                    accessibilityLabel={label + ' ' + color}
-                    accessibilityRole="button"
-                    aria-selected={selected}
-                    onPress={() => change({ ...pet, [kind]: color })}
-                  >
-                    <View
-                      style={{
-                        borderRadius: 30,
-                        width: size,
-                        height: size,
-                        backgroundColor: '#' + colors[color],
-                        borderColor: selected ? green : '#00000022',
-                        borderWidth: selected ? 2 : 1,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      {selected && (
-                        <Icon
-                          name="check"
-                          size={16}
-                          color={['Cocoa', 'Ink', 'Slate'].includes(color) ? 'white' : ink}
-                        />
-                      )}
-                    </View>
-                  </Pressable>
-                );
-              })}
+        {pet.design && tab === 'Shape' ? (
+          <Shape design={pet.design} change={editDesign} />
+        ) : pet.design && tab === 'Patches' ? (
+          <Patches design={pet.design} change={editDesign} turn={turn} />
+        ) : (
+          <>
+            {pet.design && (
+              <View style={[s.row, { justifyContent: 'center' }]}>
+                <Choice label="Quick Create" active press={() => setCapture('quick')} />
+                <Choice label="Detailed Create" press={() => setCapture('detailed')} />
+              </View>
+            )}
+            <View style={s.row}>
+              <TextInput
+                accessibilityLabel="Pet name"
+                style={s.input}
+                placeholder="Pet name"
+                placeholderTextColor="#658075"
+                maxLength={24}
+                value={pet.name}
+                onChangeText={(name) => change({ ...pet, name })}
+                returnKeyType="done"
+                autoCorrect={false}
+              />
+              <Options
+                options={species}
+                value={pet.species}
+                choose={(species) => change({ ...pet, species })}
+              />
             </View>
-          );
-        })}
-        {existing && <Action label="Delete pet" danger run={() => setConfirm(true)} />}
+            <Options
+              options={shapes}
+              value={pet.shape}
+              choose={(shape) => change({ ...pet, shape })}
+            />
+            <Options
+              options={patterns}
+              value={pet.pattern}
+              choose={(pattern) => change({ ...pet, pattern })}
+            />
+            {(['base', 'accent'] as const).map((kind) => {
+              if (kind === 'accent' && pet.pattern === 'Solid') return null;
+              const label = kind === 'base' ? 'Coat' : 'Marks';
+              const field = kind === 'base' ? 'coat' : 'marks';
+              const custom = pet.design?.paint[field];
+              return (
+                <View key={kind} style={s.palette}>
+                  <View style={{ width: 50 }}>
+                    <Text style={[s.text, { fontSize: 13 }]}>{label}</Text>
+                    {custom && (
+                      <View
+                        style={{
+                          width: 36,
+                          height: 7,
+                          backgroundColor: '#' + custom,
+                          borderRadius: 4,
+                          borderWidth: 1,
+                          borderColor: '#00000022',
+                        }}
+                      />
+                    )}
+                  </View>
+                  {(Object.keys(colors) as Color[]).map((color) => {
+                    const selected = custom ? custom === colors[color] : pet[kind] === color;
+                    return (
+                      <Pressable
+                        key={color}
+                        style={s.dot}
+                        accessibilityLabel={label + ' ' + color}
+                        accessibilityRole="button"
+                        aria-selected={selected}
+                        onPress={() =>
+                          change({
+                            ...pet,
+                            [kind]: color,
+                            design: pet.design && {
+                              ...pet.design,
+                              paint: { ...pet.design.paint, [field]: undefined },
+                            },
+                          })
+                        }
+                      >
+                        <View
+                          style={{
+                            borderRadius: 30,
+                            width: size,
+                            height: size,
+                            backgroundColor: '#' + colors[color],
+                            borderColor: selected ? green : '#00000022',
+                            borderWidth: selected ? 2 : 1,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          {selected && (
+                            <Icon
+                              name="check"
+                              size={16}
+                              color={['Cocoa', 'Ink', 'Slate'].includes(color) ? 'white' : ink}
+                            />
+                          )}
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              );
+            })}
+            {existing && <Action label="Delete pet" danger run={() => setConfirm(true)} />}
+          </>
+        )}
       </ScrollView>
     </View>
   );

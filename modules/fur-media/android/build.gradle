@@ -1,0 +1,10 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+group = 'com.furbihis.media'
+version = '1.0.0'
+android {
+  namespace "com.furbihis.media"
+  defaultConfig { versionCode 1 }
+}

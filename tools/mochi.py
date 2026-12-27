@@ -1,9 +1,12 @@
 """Generate all six original FurBihis rigs in Blender background mode."""
+import sys
 import runpy
 import bpy
 from math import ceil, sin, cos, pi, sqrt
 from pathlib import Path
 from mathutils import Matrix, Vector
+
+faceted = '--faceted' in sys.argv
 
 if __name__ == '__main__':
     for animal in ('dog', 'cat'):
@@ -19,6 +22,8 @@ if cat:
     extra += .06
 key = f'{species}-{build}'
 file = 'mochi' if key == 'dog-compact' else key
+if faceted:
+    file = 'v2-'+key
 output = Path(__file__).resolve().parents[1] / f'assets/pets/{file}.glb'
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -102,6 +107,8 @@ material.node_tree.links.new(tex.outputs['Color'], shader.inputs['Base Color'])
 vertices, faces, uvs, weights = [], [], [], []
 
 def surface(rows, segments, shade, joint='Head', shape=None):
+    if faceted and building_coat and segments in (22,28,18):
+        segments = 10
     first = len(vertices)
     for j, (x,y,z,rx,rz) in enumerate(rows):
         for k in range(segments+1):
@@ -123,6 +130,8 @@ def surface(rows, segments, shade, joint='Head', shape=None):
 def oval(center, size, shade, joint='Head', tilt=0, n=16):
     x,y,z = center
     rx,ry,rz = size
+    if faceted and building_coat:
+        n = 24 if shade == 'face' else 18 if shade == 'saddle' else 6 if n<=16 else 10 if n>=24 else 8
     rows = []
     for i in range(n//2+1):
         a = (i/(n//2)-.5)*pi
@@ -130,6 +139,7 @@ def oval(center, size, shade, joint='Head', tilt=0, n=16):
     surface(rows,n,shade,joint)
 
 pieces = []
+building_coat = True
 
 def finish(name, parent='Head'):
     mesh = bpy.data.meshes.new(name)
@@ -139,10 +149,33 @@ def finish(name, parent='Head'):
     for loop in mesh.loops:
         uv.data[loop.index].uv = uvs[loop.vertex_index]
     for poly in mesh.polygons:
-        poly.use_smooth = True
+        poly.use_smooth = not (faceted and name == 'Coat')
     obj = bpy.data.objects.new(name,mesh)
     scene.collection.objects.link(obj)
     obj.parent = rig
+    if faceted and name=='Coat':
+        # Signed offsets in the bind pose. Leg height comes from the three
+        # rigs, so the planted paws and the gait stay on their authored pivots.
+        obj.shape_key_add(name='Basis')
+        keys = {k:obj.shape_key_add(name=k,from_mix=False) for k in
+                ['head','ears','muzzle','width','length','legs','tail']}
+        for i,(x,nz,y) in enumerate(vertices):
+            joint = next(iter(weights[i]))
+            if joint.startswith('Ear') or joint=='Head':
+                keys['head'].data[i].co.x += .12*x
+                if joint.startswith('Ear'):
+                    keys['ears'].data[i].co.z += .32*max(0,y-2.02-extra)
+                elif abs(x)<.43*sx and y<1.70+extra:
+                    keys['muzzle'].data[i].co.y -= .47*max(0,-nz-1.39*sz)
+            elif joint=='Body':
+                keys['width'].data[i].co.x += .105*x
+                keys['length'].data[i].co.y += .085*(nz-.25*sz)
+            elif joint=='Tail':
+                keys['tail'].data[i].co.z += .25*(y-1.05-extra)
+                keys['tail'].data[i].co.y += .24*(nz-1.24*sz)
+                keys['length'].data[i].co.y += .085*.99*sz
+            else:
+                keys['legs'].data[i].co.x += .13*(x-(.395 if x>0 else -.395)*sx)
     if name != 'Coat':
         pieces.append(obj)
     garment = name in ('Hoodie','Sailor','Bee')
@@ -165,7 +198,9 @@ def finish(name, parent='Head'):
         data.clear()
 
 oval((0,.90,-.25),(.692,.643,1.21),'saddle','Body',n=40)
-oval((0,.85,.49),(.575,.601,.505),'cream','Body',n=24)
+if faceted:
+    swatches.extend(['chest','tip'])
+oval((0,.85,.49),(.575,.601,.505),'chest' if faceted else 'cream','Body',n=24)
 for joint,x,z in legs:
     def blend(y):
         t = min(1,max(0,(.38-y)*5))
@@ -198,10 +233,10 @@ if cat:
     surface([(0,1,-1.25,.01,.01),(0,1.12,-1.43,.135,.135),(0,1.28,-1.62,.138,.15),
              (.02,1.54,-1.75,.127,.127),(.08,1.82,-1.755,.12,.12),(.21,2.03,-1.72,.12,.12),
              (.35,2.14,-1.68,.115,.113),(.41,2.18,-1.67,.04,.04)],18,'ginger','Tail')
-    oval((.42,2.14,-1.68),(.197,.115,.119),'cream','Tail',tilt=.045,n=20)
+    oval((.42,2.14,-1.68),(.197,.115,.119),'tip' if faceted else 'cream','Tail',tilt=.045,n=20)
 else:
     oval((0,1.12,-1.48),(.218,.224,.391),'ginger','Tail',n=20)
-    oval((0,1.26,-1.754),(.19,.237,.215),'cream','Tail',n=20)
+    oval((0,1.26,-1.754),(.19,.237,.215),'tip' if faceted else 'cream','Tail',n=20)
 oval((0,1.67,.70),(.932,.751,.789),'face',n=56)
 for side,s in [('L',1),('R',-1)]:
     ear = 'Ear'+side
@@ -251,6 +286,7 @@ else:
              (0,1.683,1.588,.01,.015)],28,'nose','Head')
     oval((-.048,1.642,1.67),(.048,.014,.008),'cream',n=12)
 finish('Coat')
+building_coat = False
 
 # A separate bucket hat, attached directly to the head joint.
 def hat(rows,shade):
@@ -432,7 +468,7 @@ for mode, frames in [('Idle',72),('Walk',24),('Sit',72),('Play',24)]:
     rig.animation_data.action = None
 scene.frame_set(0)
 bpy.ops.export_scene.gltf(filepath=str(output),export_format='GLB',
-    export_animation_mode='ACTIONS',export_force_sampling=True,export_image_format='AUTO')
+    export_animation_mode='ACTIONS',export_force_sampling=True,export_morph_normal=False,export_image_format='AUTO')
 
 # Render the menu pictures from the same meshes and atlas as the bundled GLB.
 thumbs = output.parents[1] / 'wardrobe'

@@ -1,8 +1,10 @@
 node_modules/
 .expo/
 dist/
-ios/
-android/
+/ios/
+/android/
+.gradle/
+.cxx/
 build/
 test-results/
 test-screenshots/

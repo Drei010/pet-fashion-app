@@ -1,7 +1,17 @@
+import { faceted } from '../src/design';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test } from '@playwright/test';
 import { libraryStore, setup, select, publish, type Files } from '../src/library';
-import { newPet, keep, remove, coatFile, fitKey, baseFit, type Pet } from '../src/pets';
+import {
+  newPet,
+  keep,
+  remove,
+  parseLibrary,
+  coatFile,
+  fitKey,
+  baseFit,
+  type Pet,
+} from '../src/pets';
 import { paint } from '../src/coat';
 
 function setupStore() {
@@ -110,4 +120,36 @@ test('a corrupted or newer snapshot never resets the library or deletes files', 
     expect(meta.read()).toBe(invalid);
     expect(disk.size).toBe(1);
   }
+});
+
+test('v2 recipe survives repair, rollback and cleanup alongside an M2 pet', () => {
+  const { start, initial, cat, store, disk, files } = setupStore();
+  const design = faceted();
+  design.form.head = 0.5;
+  design.paint.patches.push({ zone: 'Right', x: 0.3, y: 0.4, rx: 0.15, ry: 0.25, color: '125482' });
+  const next = { ...cat, design };
+  const key = fitKey(next, 'Hats');
+  expect(key).not.toBe(fitKey(cat, 'Hats'));
+  next.fits = { [key]: { ...baseFit, x: 7 } };
+  const lib = keep(initial, next),
+    file = coatFile(next);
+  store.save(lib);
+  expect(file).not.toBe(coatFile(cat));
+  disk.delete(file);
+  expect(start().open().lib).toEqual(lib);
+  expect(disk.get(file)).toEqual(paint(next));
+  const edited = { ...next, design: { ...design, paint: { ...design.paint, patches: [] } } };
+  expect(coatFile(edited)).not.toBe(file);
+  files.free = () => 0;
+  expect(() => store.save(keep(lib, edited))).toThrow(/storage/);
+  expect(start().open().lib).toEqual(lib);
+  expect(() =>
+    parseLibrary(
+      JSON.stringify(
+        keep(lib, { ...next, design: { ...design, form: { ...design.form, ears: 7 } } }),
+      ),
+    ),
+  ).toThrow();
+  store.save(initial);
+  expect([...disk.keys()]).toEqual([coatFile(initial.pets[0])]);
 });

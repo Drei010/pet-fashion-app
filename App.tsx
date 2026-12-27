@@ -30,6 +30,7 @@ import { Icon, Meadow } from './src/Artwork';
 import { Accessories } from './src/Accessories';
 import { randomUUID } from 'expo-crypto';
 import { PetList, Editor } from './src/PetEditor';
+import { faceted } from './src/design';
 import { keep, remove, newPet, template, type Pet as Profile, type Library } from './src/pets';
 import { storage } from './src/storage';
 import type { Category } from './src/wardrobe';
@@ -41,6 +42,7 @@ const ink = '#164338';
 const white = '#fffef9';
 const Landscape = memo(Meadow);
 const Pet = memo(Viewer);
+const createPet = () => ({ ...newPet(randomUUID()), design: faceted() });
 
 function Surface({ children, gpu }: { children: ReactNode; gpu: string }) {
   const { scale } = useWindowDimensions();
@@ -259,7 +261,7 @@ function Home() {
         <Pressable
           style={s.primary}
           accessibilityRole="button"
-          onPress={() => (lib ? setDraft(newPet(randomUUID())) : setLoaded(openLibrary()))}
+          onPress={() => (lib ? setDraft(createPet()) : setLoaded(openLibrary()))}
         >
           <Text style={s.light}>{lib ? 'New pet' : 'Retry'}</Text>
         </Pressable>
@@ -444,7 +446,22 @@ function Home() {
             pet={draft}
             existing={lib.pets.some((p) => p.id === draft.id)}
             change={setDraft}
-            cancel={() => setDraft(null)}
+            motions={actions(true)}
+            turn={(zone) => {
+              if (!zone) return orbit.reset();
+              view.yaw = {
+                Face: 0,
+                Left: Math.PI / 2,
+                Right: -Math.PI / 2,
+                Back: Math.PI,
+                Rear: Math.PI,
+              }[zone];
+              view.elevation = zone === 'Back' ? 1.48 : 0.07;
+            }}
+            cancel={() => {
+              orbit.reset();
+              setDraft(null);
+            }}
             save={() => {
               if (changeLibrary(keep(lib, { ...draft, name: draft.name.trim() }))) finish();
             }}
@@ -461,7 +478,7 @@ function Home() {
             }}
             edit={(p) => {
               orbit.reset();
-              setDraft(p ?? newPet(randomUUID()));
+              setDraft(p ?? createPet());
             }}
           />
         ) : (
