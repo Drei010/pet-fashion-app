@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { Icon } from '../Artwork';
 import type { Pet } from '../pets';
+import type { Suggestions } from '../create/match';
 import { breeds, breedById, type Breed } from './catalog';
 import { findBreeds, keepCoatByDefault, tryBreed } from './select';
 
@@ -36,6 +37,65 @@ function Portrait({ breed }: { breed: Breed }) {
           position: 'absolute',
         }}
       />
+    </View>
+  );
+}
+
+export function PhotoChoices({
+  suggestions,
+  pet,
+  change,
+  open,
+}: {
+  suggestions: Suggestions;
+  pet: Pet;
+  change: (p: Pet) => void;
+  open: () => void;
+}) {
+  const { choices, keepShape, review } = suggestions;
+  return (
+    <View style={{ gap: 4 }}>
+      <View style={styles.row}>
+        <Text style={[styles.name, styles.flex]}>
+          {review ? 'Compare shapes' : 'Similar shapes'}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="All designs"
+          style={styles.row}
+          onPress={open}
+        >
+          <Text style={[styles.label, { paddingVertical: 11 }]}>All designs</Text>
+          <Icon name="right" size={16} color={green} />
+        </Pressable>
+      </View>
+      <View style={styles.row}>
+        {choices.map((breed) => {
+          const selected = pet.breed === breed.id;
+          return (
+            <Pressable
+              key={breed.id}
+              accessibilityRole="button"
+              accessibilityLabel={'Preview ' + breed.name}
+              aria-selected={selected}
+              onPress={() => change(tryBreed(pet, breed, true, keepShape))}
+              style={[styles.suggestion, selected && styles.selected]}
+            >
+              <Portrait breed={breed} />
+              {selected && (
+                <View style={styles.tick}>
+                  <Icon name="check" color="white" size={14} />
+                </View>
+              )}
+              <Text style={[styles.label, { textAlign: 'center' }]}>{breed.name}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={styles.detail}>
+        {review ? 'Unclear view. Tap a shape to try it.' : 'Tap to compare with your pet’s coat.'}{' '}
+        Drag to rotate.
+      </Text>
     </View>
   );
 }
@@ -66,11 +126,13 @@ export function BreedButton({ pet, open }: { pet: Pet; open: () => void }) {
 export function BreedPicker({
   pet,
   original,
+  keepShape = false,
   change,
   close,
 }: {
   pet: Pet;
   original: Pet;
+  keepShape?: boolean;
   change: (p: Pet) => void;
   close: () => void;
 }) {
@@ -80,12 +142,12 @@ export function BreedPicker({
   const options = findBreeds(original.species, query);
   const choose = (breed?: Breed) => {
     Keyboard.dismiss();
-    change(tryBreed(original, breed, keep));
+    change(tryBreed(original, breed, keep, keepShape));
   };
   const toggle = () => {
     const selected = breedById(pet.breed);
     setKeep(!keep);
-    if (selected) change(tryBreed(original, selected, !keep));
+    if (selected) change(tryBreed(original, selected, !keep, keepShape));
   };
   return (
     <View style={{ gap: 7 }}>
@@ -121,7 +183,7 @@ export function BreedPicker({
         />
         <Pressable
           accessibilityRole="checkbox"
-          accessibilityState={{ checked: keep }}
+          aria-checked={keep}
           accessibilityLabel="Keep coat"
           onPress={toggle}
           style={[styles.row, { minHeight: 44, gap: 6 }]}
@@ -234,6 +296,26 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   selected: { borderColor: '#75ad8b', backgroundColor: '#e8f5e9' },
+  suggestion: {
+    flex: 1,
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 7,
+    paddingHorizontal: 3,
+    borderRadius: 16,
+    backgroundColor: '#f9f4eb',
+    borderColor: 'transparent',
+    borderWidth: 1.5,
+  },
+  tick: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    backgroundColor: green,
+    borderRadius: 12,
+    padding: 3,
+  },
   portrait: {
     width: 56,
     height: 56,

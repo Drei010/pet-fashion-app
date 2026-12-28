@@ -26,13 +26,24 @@ export function keepCoatByDefault(pet: Pet) {
 
 // Always derive a preview from the pet that opened the picker. Switching cards
 // or toggling Keep coat cannot erase edits on the original draft.
-export function tryBreed(pet: Pet, breed: Breed | undefined, keepCoat: boolean): Pet {
+export function tryBreed(
+  pet: Pet,
+  breed: Breed | undefined,
+  keepCoat: boolean,
+  keepShape = false,
+): Pet {
   if (!breed && !pet.breed) return pet;
   if (keepCoat && breed?.id === pet.breed) return pet;
   if (!breed)
     return { ...pet, breed: undefined, pattern: pet.pattern === 'Breed' ? 'Classic' : pet.pattern };
   const design = pet.design ?? faceted();
-  const preview = { ...pet, design, breed: breed.id, species: breed.species, shape: breed.shape };
+  const preview = {
+    ...pet,
+    design,
+    breed: breed.id,
+    species: breed.species,
+    shape: keepShape ? pet.shape : breed.shape,
+  };
   if (keepCoat) return { ...preview, pattern: pet.pattern === 'Breed' ? 'Classic' : pet.pattern };
   return {
     ...preview,

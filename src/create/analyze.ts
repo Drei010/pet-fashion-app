@@ -126,19 +126,27 @@ export function inspect(shot: Shot) {
   }
   const sharp = Math.sqrt(energy / Math.max(1, region.length)),
     exposure = light / Math.max(1, region.length);
+  const missing = area < 0.035 || (!shot.crop && frame.animal === 'None');
+  const multiple = (!shot.crop && frame.animal === 'Multiple') || ambiguous;
   const warning =
     exposure < 35 || exposure > 244
       ? 'Poor light. Try an evenly lit photo.'
-      : area < 0.035 || (!shot.crop && frame.animal === 'None')
+      : missing
         ? 'No clear dog or cat found. Crop around one pet or try another photo.'
-        : (!shot.crop && frame.animal === 'Multiple') || ambiguous
+        : multiple
           ? 'More than one subject may be visible. Crop around just one pet.'
           : sharp < 8
             ? 'This view looks blurry. Pick a sharper frame or retake it.'
             : '';
   const score =
     (warning ? -120 : 0) + Math.min(sharp, 100) + 40 * area - Math.abs(exposure - 136) * 0.32;
-  return { rect, warning, region, score, sharp, exposure, area };
+  // A filled rectangle gives the crop boundary, not a pet contour.
+  const single =
+    !missing &&
+    !multiple &&
+    primary.length >= 20 &&
+    primary.length < Math.round(rect.w * rect.h * n * n);
+  return { rect, warning, region, score, sharp, exposure, area, single };
 }
 
 export function rank(frames: Frame[]) {
@@ -240,7 +248,12 @@ export function analyze(shot: Shot, angle: Angle) {
     rect,
   };
 }
-export function suggest(album: Album, original: Pet, preferred: 'Left' | 'Right' = 'Right') {
+export function suggest(
+  album: Album,
+  original: Pet,
+  preferred: 'Left' | 'Right' = 'Right',
+  confirmedSpecies?: Pet['species'],
+) {
   const design = faceted(),
     { form, paint } = design;
   const shots = views.flatMap((angle) =>
@@ -285,7 +298,7 @@ export function suggest(album: Album, original: Pet, preferred: 'Left' | 'Right'
   if (top) form.width = step((top.cue.ratio - 0.52) * 2);
   const animal = shots.map((x) => x.shot.frame.animal).find((a) => a === 'Dog' || a === 'Cat');
   return {
-    ...withSpecies(original, animal ?? original.species),
+    ...withSpecies(original, confirmedSpecies ?? animal ?? original.species),
     design,
     shape: profile && !profile.shot.legsHidden ? profile.cue.shape : original.shape,
     base: nearest(paint.coat),

@@ -80,6 +80,16 @@ for (const animal of ['Dog', 'Cat'] as const)
     },
   );
 
+test('correcting an incorrect species cue retains the original breed and fits', () => {
+  const original = { ...newPet('a'), design: faceted(), breed: 'shih-tzu' };
+  const album: Album = { Front: { frame: { ...body(true), animal: 'Cat' } } };
+  expect(suggest(album, original).breed).toBeUndefined();
+  const reviewed = suggest(album, original, 'Right', 'Dog');
+  expect(reviewed.breed).toBe(original.breed);
+  expect(reviewed.fits).toBe(original.fits);
+  expect(reviewed.design.paint.patches).toHaveLength(1);
+});
+
 test('coat projection is single-sided, respects the spine and preserves accessory colors', () => {
   const pet = { ...newPet('x'), design: faceted() };
   const before = paint(pet);

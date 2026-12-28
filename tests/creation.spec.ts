@@ -14,7 +14,7 @@ async function begin(page: Page) {
 }
 
 // Draw our own repeatable, one-sided color target. No external test media.
-async function loadView(page: Page, kind: 'plain' | 'patch' | 'dark' | 'broken') {
+async function loadView(page: Page, kind: 'plain' | 'patch' | 'dark' | 'dim' | 'broken') {
   const png = await page.evaluate((kind) => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 384;
@@ -22,7 +22,7 @@ async function loadView(page: Page, kind: 'plain' | 'patch' | 'dark' | 'broken')
     ctx.fillStyle = kind === 'dark' ? '#101010' : '#faf9f0';
     ctx.fillRect(0, 0, 384, 384);
     if (kind !== 'dark') {
-      ctx.fillStyle = '#cb8957';
+      ctx.fillStyle = kind === 'dim' ? '#101010' : '#cb8957';
       ctx.fillRect(72, 115, 226, 132);
       ctx.fillRect(88, 221, 30, 83);
       ctx.fillRect(250, 221, 30, 83);
@@ -75,6 +75,7 @@ test('Quick Create, patch and shape changes, dressed preview, restart and cancel
   await click(page, 'Coat color');
   await button(page, 'Review image').click({ position: { x: 160, y: 130 } });
   await confirmPhoto(page);
+  await expect(suggestions(page).first()).toHaveAttribute('aria-selected', 'true');
   await click(page, 'Shape');
   await click(page, 'Increase Head width');
   await click(page, 'Decrease Muzzle');
@@ -157,6 +158,7 @@ test('Detailed Create retains good views, swaps sides and supports partial sets'
   await click(page, '✓ Left');
   await expect(page.getByText(/3 views ·/)).toBeVisible();
   await confirmPhoto(page);
+  await expect(suggestions(page)).toHaveCount(0);
   await click(page, 'Save');
   const pet = (await library(page)).pets[1];
   expect(pet.design.paint.patches.map((p: { zone: string }) => p.zone)).toEqual(['Left']);
@@ -182,6 +184,146 @@ test('video picks the clear frame and supports manual reselection and discard', 
   await expect(page.getByText(/Poor light/)).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('frames.png') });
   await click(page, 'Manual setup');
+  await click(page, 'Cancel');
+  expect((await library(page)).pets).toHaveLength(1);
+});
+
+const suggestions = (page: Page) => page.getByRole('button', { name: /^Preview (?!pet$)/ });
+
+// Wait for the new rig to actually draw the sampled tan coat.
+async function expectCoat(page: Page) {
+  const { PNG } = require('pngjs');
+  await expect
+    .poll(async () => {
+      const { data } = PNG.sync.read(await page.locator('canvas').screenshot());
+      let tan = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] > 135 && data[i + 1] < data[i] * 0.8 && data[i + 2] < data[i] * 0.65) tan++;
+      }
+      return tan;
+    })
+    .toBeGreaterThan(3000);
+}
+
+test('photo suggestions keep a one-sided coat through alternatives, search, save and re-edit', async ({
+  page,
+}, info) => {
+  await begin(page);
+  const before = await library(page);
+  await click(page, 'Quick Create');
+  await loadView(page, 'patch');
+  await expect(button(page, 'Three-quarter')).toHaveAttribute('aria-selected', 'true');
+  await click(page, 'Left');
+  await page.screenshot({ path: info.outputPath('profile.png') });
+  await confirmPhoto(page);
+  const matches = suggestions(page);
+  await expect(matches).toHaveCount(3);
+  await expect(matches.first()).toHaveAttribute('aria-selected', 'true');
+  await expectCoat(page);
+  await expect(page.getByTestId('load-error')).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('suggestions.png') });
+  await matches.nth(1).click();
+  await expect(matches.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await matches.nth(2).click();
+  const third = (await matches.nth(2).getAttribute('aria-label'))!.slice('Preview '.length);
+  await expect(button(page, 'Change breed, ' + third)).toBeVisible();
+  await click(page, 'All designs');
+  await expect(page.getByRole('checkbox', { name: 'Keep coat' })).toBeChecked();
+  await page.getByLabel('Search breeds').fill('Siamese');
+  await click(page, 'Siamese');
+  await click(page, 'Cancel');
+  await expect(matches.nth(2)).toHaveAttribute('aria-selected', 'true');
+  await click(page, 'All designs');
+  await page.getByLabel('Search breeds').fill('Maine Coon');
+  await click(page, 'Maine Coon');
+  await click(page, 'Apply');
+  await expectCoat(page);
+  expect(await library(page)).toEqual(before);
+  await click(page, 'Save');
+  const saved = await library(page);
+  expect(saved.pets[1]).toMatchObject({
+    species: 'Cat',
+    breed: 'maine-coon',
+    pattern: 'Solid',
+    design: { paint: { coat: 'CB8957', patches: [{ zone: 'Left', color: '2A241F' }] } },
+  });
+  expect(JSON.stringify(saved)).not.toMatch(/choices|base64|pixels|uri|mask|outline/);
+  await page.reload();
+  await click(page, 'My pets');
+  await click(page, 'Edit Juniper');
+  await expect(matches).toHaveCount(0);
+  await click(page, 'Quick Create');
+  await loadView(page, 'plain');
+  await confirmPhoto(page);
+  await expect(matches).toHaveCount(3);
+  await expect(button(page, 'Change breed, Maine Coon')).toBeVisible();
+  await matches.nth(1).click();
+  await click(page, 'Cancel');
+  expect(await library(page)).toEqual(saved);
+});
+
+test('portrait crop requires a body and preserves it in both pickers', async ({ page }, info) => {
+  await begin(page);
+  await click(page, 'Quick Create');
+  await loadView(page, 'plain');
+  await click(page, 'Face only');
+  const image = button(page, 'Review image');
+  const bounds = (await image.boundingBox())!;
+  for (const [x, y] of [
+    [0.015, 0.05],
+    [0.42, 0.45],
+  ])
+    await image.click({ position: { x: x * bounds.width, y: y * bounds.height } });
+  await expect(button(page, 'Face only')).toHaveAttribute('aria-selected', 'true');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Dog', exact: true }).click();
+  await click(page, 'One pet · angles confirmed');
+  await expect(button(page, 'Preview pet')).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Tall', exact: true }).click();
+  await page.screenshot({ path: info.outputPath('portrait-body.png') });
+  await click(page, 'Preview pet');
+  await expect(suggestions(page)).toHaveCount(3);
+  await suggestions(page).nth(2).click();
+  await expect(button(page, 'Tall')).toHaveAttribute('aria-selected', 'true');
+  await click(page, 'All designs');
+  await page.getByLabel('Search breeds').fill('Shih Tzu');
+  await click(page, 'Shih Tzu');
+  await click(page, 'Apply');
+  await expect(button(page, 'Tall')).toHaveAttribute('aria-selected', 'true');
+  await click(page, 'Save');
+  expect((await library(page)).pets[1]).toMatchObject({ breed: 'shih-tzu', shape: 'Tall' });
+});
+
+test('no outline leaves a manual draft and changing species clears previous suggestions', async ({
+  page,
+}, info) => {
+  await begin(page);
+  await click(page, 'Quick Create');
+  await loadView(page, 'dark');
+  await confirmPhoto(page);
+  await expect(suggestions(page)).toHaveCount(0);
+  await expect(button(page, 'Choose breed')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('no-outline.png') });
+  await click(page, 'Quick Create');
+  await loadView(page, 'dim');
+  await confirmPhoto(page);
+  await expect(suggestions(page)).toHaveCount(3);
+  await expect(page.getByText(/Unclear view/)).toBeVisible();
+  await expect(button(page, 'Choose breed')).toBeVisible();
+  await suggestions(page).first().click();
+  await expect(suggestions(page).first()).toHaveAttribute('aria-selected', 'true');
+  await click(page, 'Quick Create');
+  await loadView(page, 'plain');
+  await click(page, 'Right');
+  await click(page, 'Reverse profile');
+  await click(page, 'Legs hidden');
+  await page.getByRole('dialog').getByRole('button', { name: 'Standard' }).click();
+  await confirmPhoto(page);
+  await expect(suggestions(page)).toHaveCount(3);
+  await expect(button(page, 'Standard')).toHaveAttribute('aria-selected', 'true');
+  await click(page, 'Dog');
+  await expect(suggestions(page)).toHaveCount(0);
+  await expect(button(page, 'Choose breed')).toBeVisible();
   await click(page, 'Cancel');
   expect((await library(page)).pets).toHaveLength(1);
 });

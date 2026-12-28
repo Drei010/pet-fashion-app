@@ -14,7 +14,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Ellipse, Circle, G } from 'react-native-svg';
 import { Icon } from '../Artwork';
-import { withSpecies, type Pet } from '../pets';
+import { shapes, type Pet } from '../pets';
+import { matchBreeds, type Suggestions } from './match';
+import type { Viewpoint } from './outline';
 import {
   analyze,
   box,
@@ -32,7 +34,9 @@ import {
 } from './analyze';
 import { pick, type Source } from './media';
 
-const tips: Record<Angle, string> = {
+type CaptureAngle = Exclude<Viewpoint, 'Face'>;
+const tips: Record<CaptureAngle, string> = {
+  'Three-quarter': 'Stand slightly to one side. Include the whole pet from ears to paws.',
   Front: 'Face the pet. Include both ears, the chest and both front paws.',
   Right: 'Stand on your pet’s right. Their nose should point right in this picture.',
   Left: 'Stand on your pet’s left. Their nose should point left in this picture.',
@@ -142,12 +146,15 @@ export function PhotoSetup({
   pet: Pet;
   detailed: boolean;
   cancel: () => void;
-  apply: (pet: Pet) => void;
+  apply: (pet: Pet, suggestions?: Suggestions) => void;
 }) {
   const safe = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const [album, setAlbum] = useState<Album>({});
-  const [angle, setAngle] = useState<Angle>('Front');
+  const [view, setView] = useState<CaptureAngle>(detailed ? 'Front' : 'Three-quarter');
+  // The existing paint editor maps a single angled photo to the face.
+  const angle = view === 'Three-quarter' ? 'Front' : view;
+  const [body, setBody] = useState<Pet['shape']>();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   const [videos, setVideos] = useState<Partial<Record<Angle, Frame[]>>>({});
@@ -160,9 +167,13 @@ export function PhotoSetup({
   const [species, setSpecies] = useState<Pet['species']>();
   const shot = album[angle];
   const review = useMemo(() => shot && inspect(shot), [shot]);
-  const settings = useMemo(() => suggest(album, pet, preferred), [album, pet, preferred]);
+  const settings = useMemo(
+    () => suggest(album, pet, preferred, species),
+    [album, pet, preferred, species],
+  );
   const count = Object.keys(album).length;
   const side = angle === 'Left' || angle === 'Right';
+  const needsBody = !detailed && !!(shot?.faceOnly || shot?.legsHidden);
   const conflict = useMemo(() => {
     const { Left, Right } = album;
     if (!Left || !Right) return false;
@@ -176,9 +187,9 @@ export function PhotoSetup({
       Math.max(leftRatio, rightRatio) > 1.35 * Math.min(leftRatio, rightRatio)
     );
   }, [album]);
-  const suggestedSpecies = Object.values(album).some((s) => s.frame.animal === settings.species)
-    ? settings.species
-    : undefined;
+  const suggestedSpecies = views
+    .map((a) => album[a]?.frame.animal)
+    .find((a) => a === 'Dog' || a === 'Cat');
   const size = Math.min(width - 48, 450);
   const w = shot ? Math.min(size, height * 0.285 * shot.frame.aspect) : size;
   const h = shot ? w / shot.frame.aspect : Math.min(178, height * 0.224);
@@ -188,23 +199,47 @@ export function PhotoSetup({
     setPrevious(undefined);
     setError('');
     setConfirm(false);
+    setBody(undefined);
   }
   function update(next: Shot) {
     setAlbum({ ...album, [angle]: next });
     setConfirm(false);
   }
-  function select(a: Angle) {
+  function select(a: CaptureAngle) {
     reset();
-    setAngle(a);
+    setView(a);
   }
-  function relabel(a: Angle) {
-    if (!shot || a === angle) return;
-    const next = { ...album, [a]: { ...shot, faceOnly: false, reverse: false } };
-    if (album[a]) next[angle] = { ...album[a], faceOnly: false, reverse: false };
-    else delete next[angle];
-    setVideos({ ...videos, [a]: videos[angle], [angle]: videos[a] });
+  function relabel(label: CaptureAngle) {
+    if (!shot || (label === view && !shot.faceOnly)) return;
+    const a = label === 'Three-quarter' ? 'Front' : label;
+    function oriented(s: Shot, target: Angle) {
+      const next = { ...s, faceOnly: false, reverse: false };
+      if (target === 'Left' || target === 'Right') return next;
+      return { ...next, legsHidden: false, muzzle: undefined, tail: undefined, belly: undefined };
+    }
+    const next = { ...album, [a]: oriented(shot, a) };
+    if (a !== angle) {
+      if (album[a]) next[angle] = oriented(album[a], angle);
+      else delete next[angle];
+      setVideos({ ...videos, [a]: videos[angle], [angle]: videos[a] });
+    }
     setAlbum(next);
-    select(a);
+    select(label);
+  }
+  function preview() {
+    if (detailed || !shot || !review) return apply(settings);
+    const choices = matchBreeds(
+      shot,
+      shot.faceOnly ? 'Face' : view,
+      settings.species,
+      require('../../assets/breed-outlines.json'),
+      review,
+    );
+    apply(needsBody && body ? { ...settings, shape: body } : settings, {
+      choices,
+      keepShape: needsBody || shot.belly !== undefined,
+      review: !!review.warning,
+    });
   }
   function skip() {
     const next = { ...album };
@@ -259,8 +294,10 @@ export function PhotoSetup({
         setError('Choose a larger area. Tap two opposite corners.');
         return;
       }
-      if (field === 'crop') update({ frame: shot.frame, crop: rect });
-      else update({ ...shot, [field]: rect });
+      if (field === 'crop') {
+        const { frame, faceOnly, reverse, legsHidden } = shot;
+        update({ frame, faceOnly, reverse, legsHidden, crop: rect });
+      } else update({ ...shot, [field]: rect });
     } else if (tool === 'Belly line') update({ ...shot, belly: p.y });
     else update({ ...shot, [tool === 'Coat color' ? 'coat' : 'marks']: sample(shot.frame, p) });
     setError('');
@@ -377,9 +414,7 @@ export function PhotoSetup({
             )}
           </View>
           <Text style={s.strong}>
-            {!detailed && angle === 'Front'
-              ? 'Stand slightly to one side. For a side profile, relabel the photo below.'
-              : tips[angle]}
+            {shot?.faceOnly ? 'Crop around the face and both ears.' : tips[view]}
           </Text>
           {sourceButtons}
           {previous && (
@@ -427,10 +462,24 @@ export function PhotoSetup({
                   {review.warning} Retake with Camera, import another file or use manual setup.
                 </Text>
               )}
-              <Text style={s.strong}>Photo angle · tap to relabel or swap</Text>
+              <Text style={s.strong}>
+                {detailed ? 'Photo angle · tap to relabel or swap' : 'Which view is this?'}
+              </Text>
               <View style={s.row}>
+                {!detailed && (
+                  <Choice
+                    label="Three-quarter"
+                    press={() => relabel('Three-quarter')}
+                    active={view === 'Three-quarter' && !shot.faceOnly}
+                  />
+                )}
                 {views.map((a) => (
-                  <Choice key={a} press={() => relabel(a)} label={a} active={angle === a} />
+                  <Choice
+                    key={a}
+                    press={() => relabel(a)}
+                    label={a}
+                    active={view === a && !shot.faceOnly}
+                  />
                 ))}
               </View>
               <View style={s.row}>
@@ -438,7 +487,10 @@ export function PhotoSetup({
                   <Choice
                     label="Face only"
                     active={shot.faceOnly}
-                    press={() => update({ ...shot, faceOnly: !shot.faceOnly })}
+                    press={() => {
+                      setBody(undefined);
+                      update({ ...shot, faceOnly: !shot.faceOnly });
+                    }}
                   />
                 )}
                 {side && (
@@ -452,7 +504,10 @@ export function PhotoSetup({
                   <Choice
                     label="Legs hidden"
                     active={shot.legsHidden}
-                    press={() => update({ ...shot, legsHidden: !shot.legsHidden })}
+                    press={() => {
+                      setBody(undefined);
+                      update({ ...shot, legsHidden: !shot.legsHidden });
+                    }}
                   />
                 )}
                 <Choice
@@ -538,7 +593,10 @@ export function PhotoSetup({
           {count > 0 && (
             <>
               <Text style={s.strong}>
-                {count} {count === 1 ? 'view' : 'views'} · {settings.shape} ·{' '}
+                {count} {count === 1 ? 'view' : 'views'} ·{' '}
+                {needsBody
+                  ? (body ?? 'Choose body') + ' · '
+                  : (detailed || shot?.belly !== undefined) && settings.shape + ' · '}
                 {settings.design.paint.patches.length}{' '}
                 {settings.design.paint.patches.length === 1 ? 'patch' : 'patches'}
               </Text>
@@ -558,6 +616,28 @@ export function PhotoSetup({
                   />
                 ))}
               </View>
+              {needsBody && (
+                <>
+                  <Text style={s.strong}>Which body fits your pet?</Text>
+                  <View style={s.row}>
+                    {shapes.map((shape) => (
+                      <Choice
+                        key={shape}
+                        label={shape}
+                        active={body === shape}
+                        press={() => setBody(shape)}
+                      />
+                    ))}
+                  </View>
+                </>
+              )}
+              {!detailed && (
+                <Text style={s.copy}>
+                  {review?.single
+                    ? 'Compare three similar designs in the 3D preview. You can keep your photo colors and change any detail.'
+                    : 'No single outline found. Crop around one pet or choose a design manually in the preview.'}
+                </Text>
+              )}
               <Choice
                 label="One pet · angles confirmed"
                 active={confirm}
@@ -571,8 +651,10 @@ export function PhotoSetup({
           <Choice
             label="Preview pet"
             active
-            disabled={!count || !confirm || busy || (!species && !suggestedSpecies)}
-            press={() => apply(withSpecies(settings, species ?? settings.species))}
+            disabled={
+              !count || !confirm || busy || (!species && !suggestedSpecies) || (needsBody && !body)
+            }
+            press={preview}
           />
         </View>
       </View>

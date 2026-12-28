@@ -1,10 +1,34 @@
-# FurBihis · M3 · Low-poly pets from photos
+# FurBihis · M4 · Offline pet suggestions
 
-Make a faceted dog or cat from a photo, short video, several views or manual choices. Photos guide a bundled rig's shape and colors. Three.js renders and animates the result. Creation and dressing work locally without an account, backend, API key or paid credits. See the [M3 plan and acceptance checks](PLAN.md#m3-low-poly-pets-from-photos).
+Make a faceted dog or cat from a photo, short video, several views or manual choices. Photos guide a bundled rig's shape and colors. Three.js renders and animates the result. Creation and dressing work locally without an account, backend, API key or paid credits. See the [M4 plan and acceptance checks](PLAN.md#m4-suggest-a-pet-from-the-120-designs).
 
-| Choose a frame | Check the patch | Reopen offline |
+## Offline shape suggestions
+
+Go to **My pets → New pet → Quick Create**. Import one standing photo or choose a video frame. Confirm the angle and species, then tap **Preview pet**. For a portrait, select **Face only** and crop around both ears and the face. For a side view with obscured legs, choose **Legs hidden**. Both options ask you to select a body.
+
+| Confirm the view | Compare the three shapes | Choose a body for a portrait |
 | --- | --- | --- |
-| <img src="docs/android-m3-frames.png" width="220" alt="The clear middle frame selected from a synthetic test video"> | <img src="docs/android-m3-profile.png" width="220" alt="Toast with a dark patch on the left side"> | <img src="docs/android-m3-restart.png" width="220" alt="Toast wearing a crown, round glasses, bow and bee suit after restarting"> |
+| <img src="docs/m4-profile.png" width="220" alt="Synthetic left-side photo with a dark patch"> | <img src="docs/m4-suggestions.png" width="220" alt="The first of three cat designs wearing the sampled coat and left patch"> | <img src="docs/m4-portrait.png" width="220" alt="Tall body selected for a face-only photo"> |
+
+These Chromium screenshots use a synthetic image. A new pet starts with the closest shape when the image passes the quality checks. Tap another card to compare it with the same coat, patches and form edits. **All designs** opens search and **Mixed / custom**. An unclear image can leave the choice to you. If the outline is missing or ambiguous, crop, retake or pick a design manually. Editing a saved pet never automatically selects a suggested breed. Rotate by dragging and use **Try on** for motion and outfit checks. Only **Save** writes the result. The photo, mask and shortlist stay out of the library.
+
+The [matcher](src/create/match.ts) ranks 60 designs of the confirmed species using [contour measurements](src/create/outline.ts) and Three.js vector distances. It compares the visible shape independently of coat color. The device reads a 292 KiB reference index and renders one design at a time. No additional models, native packages or remote services are needed. The suggestions describe similar shapes. They cannot determine ancestry or actual size.
+
+Run `npm run breeds:index` after changing the rigs or shape measurements. `npm run test:breeds` rebuilds the index in memory, checks it against the bundled copy and runs the [matching tests](tests/matching.test.cjs). The first result matched all 840 canonical projections. A separate synthetic check changed head width and body length by one editor step in opposite directions and rotated the camera by 5° either way.
+
+| Source design among the first three | Left profile | Three-quarter | Face only |
+| --- | ---: | ---: | ---: |
+| Dogs | 57/60 | 53/60 | 60/60 |
+| Cats | 54/60 | 48/60 | 59/60 |
+
+These are variations of the same meshes used to build the index. **Real-photo accuracy and correction rates remain unmeasured.** For the [pilot](PLAN.md#verification-and-performance), record acceptable designs before viewing results for at least 20 new dogs and 20 new cats. For each species report top-three hits divided by all supported cases, abstentions, and the fraction of automatic previews where the user changed the suggested design. Record shape and paint edits separately. No confidence threshold is calibrated.
+
+### M4 verification
+
+- TypeScript, 15 Node checks and the full 71-test Playwright run passed. After fixing species corrections, the 25 photo analysis and creation checks passed, including the new regression test. Reproduce the focused run with `npx playwright test tests/analysis.spec.ts tests/creation.spec.ts`.
+- The [creation tests](tests/creation.spec.ts) exercise three suggestions, manual search, a cropped portrait, hidden legs, unclear images, species changes, editing and canceling a saved pet. On the illustrated profile, Chromium, Firefox and WebKit all ranked Devon Rex first. WebKit ranked Oriental Longhair second while the others ranked Maine Coon second. Small contour differences can change the order.
+- On an Apple M4 Mac with Node 24.15, ranking alone took 0.82 ms at p95 across 600 three-quarter comparisons. The test reused an inspected grid and loaded index. It excludes capture, decoding and rendering.
+- Release builds compiled for Android ARM64 and the ARM64 iOS Simulator with the iOS 27.3 SDK. Both contain 12 rigs. The local Android test APK passed signature verification and has no internet permission. The unsigned simulator build is for Xcode Simulator only. Native interaction and performance on physical phones still need testing.
 
 ## Breed picker
 
@@ -14,7 +38,7 @@ Go to **My pets → New pet → Looks**, choose Dog or Cat, and tap **Choose bre
 
 ## Expanded offline wardrobe
 
-Open **Accessories** or **Try on** and use the arrows next to **Adjust fit**. The first page of each category keeps **None** and the three original pieces. Tap a selected piece to remove it. The 124 choices include 27 hats, 19 glasses, 39 collars and other neck accessories, and 39 outfits. [View the 112 new models](assets/wardrobe/designs.png). Automatic breed matching and photographed items are [planned](PLAN.md#m4-suggest-a-pet-from-the-120-designs).
+Open **Accessories** or **Try on** and use the arrows next to **Adjust fit**. The first page of each category keeps **None** and the three original pieces. Tap a selected piece to remove it. The 124 choices include 27 hats, 19 glasses, 39 collars and other neck accessories, and 39 outfits. [View the 112 new models](assets/wardrobe/designs.png). [Creating items from photos](PLAN.md#m5-photograph-and-fit-an-item) is planned for M5.
 
 | Buckle collar | Bow dress | Harness on a Maine Coon |
 | --- | --- | --- |
@@ -37,7 +61,7 @@ With the existing dependencies and Node 24, run these from the project root.
 1. Start a release build in airplane mode. Go to **My pets → New pet**. Enter a name. Manual setup is available immediately.
 2. **Quick Create** takes one photo or a video up to ten seconds long. Import a local file or use the system camera. Review the clearest of up to five sampled frames or choose another. For a portrait, use **Face only**. For a profile, select the pet’s side and use **Reverse profile** if needed.
 3. **Detailed Create** guides front, right, left, top and optional rear views. Photograph one standing pet in even light without clothing. Follow each outline from the pet’s perspective. Use **Keep & next**, skip angles, retake or swap mislabeled views. A failed import leaves the other views intact.
-4. **Crop** isolates one subject. Tap two corners for **Mark region** to place markings relative to the face or torso. Tap to sample coat and marking colors. On a side view, mark the belly line, muzzle and tail, or choose **Legs hidden** to keep the preset. Scroll to review estimates, confirm species and angles, then choose **Preview pet**.
+4. **Crop** isolates one subject. Tap two corners for **Mark region** to place markings relative to the face or torso. Tap to sample coat and marking colors. On a side view, mark the belly line, muzzle and tail, or choose **Legs hidden** to set the body yourself in Quick Create. Scroll to review estimates, confirm species and angles, then choose **Preview pet**.
 5. Adjust leg height in **Looks**, refine seven proportions in **Shape** and edit up to 24 **Patches** by region. The solid base retains individual patches. Pick a different pattern to layer preset markings. Use **Try on** for the four motions, accessories and fit. **Done** returns to the draft. **Save** commits the pet and its fits. **Cancel** leaves saved data unchanged.
 
 ### How the offline preview works
@@ -48,6 +72,10 @@ With the existing dependencies and Node 24, run these from the project root.
 - Existing M2 pets still use their original six models and fit keys. The six new rigs have 3,928 dog or 4,040 cat triangles before clothing. The [shape code](src/scene/shape.ts) applies authored morph deltas in the bind pose and adjusts the anchors before user offsets. Changes to the coat recipe invalidate its private texture cache.
 
 ### M3 evidence and remaining checks
+
+| Choose a frame | Check the patch | Reopen offline |
+| --- | --- | --- |
+| <img src="docs/android-m3-frames.png" width="220" alt="The clear middle frame selected from a synthetic test video"> | <img src="docs/android-m3-profile.png" width="220" alt="Toast with a dark patch on the left side"> | <img src="docs/android-m3-restart.png" width="220" alt="Toast wearing a crown, round glasses, bow and bee suit after restarting"> |
 
 - Both release builds compiled. TypeScript and all 61 Playwright tests passed across the logic suite, Chromium, WebKit and Firefox. The [final Android draft](docs/android-m3-draft.png) shows the single left-side patch after offline import. The video, restart and performance checks below used the earlier M3 build. The final revision defaults photo previews to Solid and rejects thin color fringes at the subject boundary.
 - On an iPhone 16e simulator with iOS 27, [camera denial](docs/ios-m3-denied.png) left Import and manual setup available. A separate XCUITest used the system picker to select a [synthetic left profile](docs/ios-m3-left.png) in Detailed Create. The [review](docs/ios-m3-review.png) suggested Standard. After filtering blended edge pixels, the [cat preview](docs/ios-m3-patch.png) had one left patch and zero right patches. A [wardrobe test](docs/ios-m3-wardrobe.png) equipped Beanie, Round, Bow tie and Sailor and returned from Play to Walk.
@@ -106,11 +134,11 @@ The iOS simulator ran below 30 FPS. Software renderers use a smaller 3D surface 
 
 The local APK targets ARM64 phones and declares Android API 24 as its minimum. It is a release-mode build using the generated development signing key for device testing. Its signature verified and its manifest omits Android's internet permission. Transfer the APK over USB and open it on the phone, or use USB debugging with an authorized computer.
 
-The APK is a local build artifact. For a fresh checkout, follow the build steps below. If you already have `build/FurBihis-M3-arm64.apk`, run these commands from the project root on macOS to install it without launching it. Replace SERIAL with the physical device ID shown by the first command.
+The APK is a local build artifact. For a fresh checkout, follow the build steps below. If you already have `build/FurBihis-M4-arm64.apk`, run these commands from the project root on macOS to install it without launching it. Replace SERIAL with the physical device ID shown by the first command.
 
 ```sh
 "$HOME/Library/Android/sdk/platform-tools/adb" devices
-"$HOME/Library/Android/sdk/platform-tools/adb" -s SERIAL install -r build/FurBihis-M3-arm64.apk
+"$HOME/Library/Android/sdk/platform-tools/adb" -s SERIAL install -r build/FurBihis-M4-arm64.apk
 ```
 
 To rebuild, use JDK 17 and the Android SDK. The paths below match this Mac. For a fresh checkout run `npm ci` first.
@@ -145,6 +173,8 @@ Free developer tools and packages require an initial download. No backend or API
 npm ci
 npx playwright install
 npm run typecheck
+npm run test:breeds
+npm run test:wardrobe
 npx playwright test
 ```
 

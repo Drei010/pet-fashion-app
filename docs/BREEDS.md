@@ -8,7 +8,7 @@ The top row shows Shih Tzu, Doberman Pinscher, Siberian Husky, Golden Retriever 
 
 Open **My pets → New pet** or **Edit**. Select Dog or Cat, then **Choose breed** under Looks. Search or scroll and tap a breed to preview it on the 3D stage. **Apply** accepts it into the draft. **Cancel** restores the pre-picker draft. **Save** commits to the local library. **Mixed / custom** detaches the breed and returns to the editable base rig.
 
-**Keep coat** carries over the current colors and hand-painted or photo patches. It starts on for a new photo coat or any pet with patches. When switching away from a breed-specific pattern with this option, the colors carry over to Classic. With it off the new design supplies its own palette and markings. You can still adjust body type, shape, pattern, patches and clothing. A photo can guide the shape and coat. Breed choice is manual.
+**Keep coat** carries over the current colors and hand-painted or photo patches. It starts on for a new photo coat or any pet with patches. When switching away from a breed-specific pattern with this option, the colors carry over to Classic. With it off the new design supplies its own palette and markings. You can still adjust body type, shape, pattern, patches and clothing. [Quick Create](../README.md#offline-shape-suggestions) offers three similar designs from one photo. The full manual picker remains available.
 
 ## How to read the catalog
 

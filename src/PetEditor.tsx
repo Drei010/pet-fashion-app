@@ -24,8 +24,10 @@ import {
   type Pet,
   type Color,
 } from './pets';
-import { BreedButton, BreedPicker } from './breeds/BreedPicker';
+import { BreedButton, BreedPicker, PhotoChoices } from './breeds/BreedPicker';
 import { breedById } from './breeds/catalog';
+import { tryBreed } from './breeds/select';
+import type { Suggestions } from './create/match';
 
 const ink = '#164338',
   green = '#176149';
@@ -181,6 +183,7 @@ export function Editor({
 }) {
   const [confirm, setConfirm] = useState(false);
   const [beforeBreed, setBeforeBreed] = useState<Pet>();
+  const [suggestions, setSuggestions] = useState<Suggestions>();
   const [capture, setCapture] = useState<'quick' | 'detailed'>();
   const [tab, setTab] = useState<(typeof tabs)[number]>('Looks');
   const [category, setCategory] = useState<Category>('Hats');
@@ -191,6 +194,7 @@ export function Editor({
     return (
       <BreedPicker
         original={beforeBreed}
+        keepShape={suggestions?.keepShape}
         pet={pet}
         change={change}
         close={() => setBeforeBreed(undefined)}
@@ -238,8 +242,14 @@ export function Editor({
           pet={pet}
           detailed={capture === 'detailed'}
           cancel={() => setCapture(undefined)}
-          apply={(p) => {
-            change(p);
+          apply={(p, matches) => {
+            setSuggestions(matches);
+            const best = matches?.choices[0];
+            change(
+              best && !existing && !pet.breed && !matches.review
+                ? tryBreed(p, best, true, matches.keepShape)
+                : p,
+            );
             setCapture(undefined);
             turn();
           }}
@@ -263,7 +273,7 @@ export function Editor({
         </View>
       )}
       <ScrollView
-        key={tab}
+        key={tab + (suggestions ? '-photo' : '')}
         style={[
           { marginTop: 10 },
           pet.design ? { height: height * 0.31 } : { maxHeight: height * 0.36 },
@@ -277,6 +287,19 @@ export function Editor({
           <Patches design={pet.design} change={editDesign} turn={turn} />
         ) : (
           <>
+            {!!suggestions?.choices.length && (
+              <PhotoChoices
+                pet={pet}
+                suggestions={suggestions}
+                change={change}
+                open={() => setBeforeBreed(pet)}
+              />
+            )}
+            {suggestions?.choices.length === 0 && (
+              <Text style={s.muted}>
+                No clear outline. Choose a design below or try another photo.
+              </Text>
+            )}
             {pet.design && (
               <View style={[s.row, { justifyContent: 'center' }]}>
                 <Choice label="Quick Create" active press={() => setCapture('quick')} />
@@ -298,14 +321,20 @@ export function Editor({
               <Options
                 options={species}
                 value={pet.species}
-                choose={(species) => change(withSpecies(pet, species))}
+                choose={(species) => {
+                  if (species !== pet.species) setSuggestions(undefined);
+                  change(withSpecies(pet, species));
+                }}
               />
             </View>
             <BreedButton pet={pet} open={() => setBeforeBreed(pet)} />
             <Options
               options={shapes}
               value={pet.shape}
-              choose={(shape) => change({ ...pet, shape })}
+              choose={(shape) => {
+                if (suggestions) setSuggestions({ ...suggestions, keepShape: true });
+                change({ ...pet, shape });
+              }}
             />
             <Options
               options={pet.breed ? ['Breed', ...patterns] : patterns}

@@ -4,7 +4,7 @@
 
 **User journey** · Take one photo of a pet → review a suggested low-poly dog or cat → save it → photograph a collar, dress or other supported item → review its fitted 3D version → wear it, animate and reopen offline. Each photo proposes an editable design. A user can skip the camera and choose either model manually.
 
-**Scope of this revision** · The wardrobe expansion is implemented separately. Automatic matching across the breed catalog and creating accessories from photos are proposed work only. The existing pet capture and editing features stay in place. Obtain approval before implementing new photo features or installing software.
+**Scope of this revision** · The expanded wardrobe and M4 shape suggestions are implemented locally. M4 still needs real-photo and phone validation. Photographing accessories remains planned for M5. Obtain approval before implementing further photo features or installing software.
 
 ## Milestones and acceptance
 
@@ -13,7 +13,7 @@
 | M1 · Native viewer | Bundled Three.js scene, rig, animation, orbit, zoom and frame meter exist. | Check a cold start in airplane mode, suspend and resume on both physical platforms. |
 | M2 · Local pets and wardrobe | Original six bodies and 12 embedded pieces remain available. The expanded catalog adds 112 models. | Check both generations of pets, per-item fits, replacement, clearing, deletion and restart. |
 | [M3 · Low-poly pets from photos](#m3-low-poly-pets-from-photos) | Quick Create, Detailed Create, six v2 bodies, editable coats and manual selection of 120 breed designs exist. | Keep existing media, shape, markings and save behavior working. Measure likeness and speed on phones. |
-| [M4 · Suggest a pet](#m4-suggest-a-pet-from-the-120-designs) | Propose one dressed-ready draft from one photo. Offer two alternatives and the complete picker. | Measure top-three likeness and the correction rate on unseen pets. Keep manual selection available. |
+| [M4 · Suggest a pet](#m4-suggest-a-pet-from-the-120-designs) | Quick Create ranks similar designs from a photo or video frame and offers three editable choices plus the full picker. | Measure top-three likeness and the correction rate on unseen pets. Keep manual selection available. |
 | [M5 · Photograph an item](#m5-photograph-and-fit-an-item) | Start with collars and dresses. Generate a fitted variant locally. Extend to the remaining families after testing. | Check actual geometry at every angle, edits, separate fits, reload and removal. Unclear inputs stay editable. |
 | [M6 · Native release](#verification-and-performance) | Sign release builds, migrate existing libraries and measure the complete flow. | Both physical platforms pass offline, quality, recovery and frame-time checks. Report shortfalls separately. |
 
@@ -28,7 +28,7 @@ At each stop record build and device details, installation and test steps, scree
 
 ## M3 Low-poly pets from photos
 
-The current editor already helps the user create a stylized pet. It samples colors and estimates proportions, with optional system vision on iOS and user confirmation on either platform. It does not automatically choose the nearest of the 120 designs. Treat inputs as visual references. Neither breed ancestry nor real-world measurements can be established from one image.
+The current editor already helps the user create a stylized pet. It samples colors and estimates proportions, with optional system vision on iOS and user confirmation on either platform. M4 adds shape suggestions to Quick Create. Detailed Create keeps its multi-view estimates and manual picker. Treat inputs as visual references. Neither breed ancestry nor real-world measurements can be established from one image.
 
 ### Capture and review
 
@@ -59,14 +59,14 @@ Compare Quick Create and Detailed Create for the same dog and cat. Withhold one 
 
 ## M4 Suggest a pet from the 120 designs
 
-**Proposed implementation**
+**Implemented locally** · [Quick Create and validation results](README.md#offline-shape-suggestions)
 
-1. At build time, use Three.js to project each design in the standing pose from the supported angles, including a three-quarter view. Save only a compact index of silhouette contours and normalized dimensions alongside stable breed IDs. Rebuild it when geometry changes. Keep head-only descriptors separate from whole-body examples.
-2. On the device, orient and crop one photo. Confirm dog or cat and view if uncertain. Use the available foreground mask or an editable region. Compare only candidates of the same species and angle. For a profile, use silhouette, leg-to-torso ratio, ear position and muzzle length when visible. For a portrait, omit body and tail cues and ask the user to confirm the body. Keep colors and distinctive markings independent of the breed ranking.
-3. Use the library operations below for contour and distance comparisons. Ignore missing features and normalize the remaining weights. Compare candidate scores against held-out examples before setting a confidence threshold. If a view is unreliable or the top scores are close, show the best three as choices with the manual picker. Never silently replace an existing pet.
-4. Preview the closest design using the existing breed picker path with **Keep coat** enabled, then apply reviewed shape and paint corrections. Confirm the result on a turntable with all four motions. A mixed-breed pet can use a similar body and custom features without claiming a breed identity.
+1. Run `npm run breeds:index` after changing geometry, rigs or measurements. The [index builder](tools/index-breeds.cjs) uses the standing Three.js meshes and the existing thumbnail renderer. It projects each design from the front, right, left, top and rear, plus five three-quarter angles between 30° and 60°. A separate front portrait uses only head and ear joints. The [bundled index](assets/breed-outlines.json) stores normalized contour edges and dimensions by stable ID.
+2. Review one oriented photo or frame, crop it, and confirm species and view. The [matcher](src/create/match.ts) compares same-species, same-view outlines from the 64 × 64 foreground grid. Side profiles use an estimated ear position, muzzle extension and leg-to-torso ratio. Reviewed muzzle and belly references override the estimates. Missing cues drop out of the weighted distance. A profile with hidden legs uses the upper contour without the ground line. Portraits exclude the body and tail. Both require a body choice.
+3. A clear new draft previews the closest design with **Keep coat**. Tap either alternative or use **All designs** for search and **Mixed / custom**. A quality warning with a usable outline leaves the three choices unselected on a new blank draft. Without an isolated contour, use manual selection. Existing pets keep their design until the user chooses a replacement or switches species. **Save** is the only action that writes the draft.
+4. Rotate, edit shape and paint, try on clothes and check Idle, Walk, Sit and Play. Colors and markings never enter the distance calculation. The ranking suggests visual similarities and makes no ancestry or size claim.
 
-**Feasibility** · Reusing the rig, generating the preview and changing the coat are already supported. Automatic resemblance ranking needs validation. Pose, foreshortening, long hair and occlusion can dominate silhouette comparisons. If ranking underperforms, ship guided selection with photo-derived paint and dimensions and keep automatic suggestions disabled.
+**Open gate** · The synthetic checks measure projection consistency and sensitivity to viewpoint. Measure top-three likeness, abstentions and human corrections on unseen pets before setting a confidence threshold. Pose, foreshortening, long hair and occlusion can dominate silhouette comparisons. If real-photo ranking underperforms, keep guided selection and photo-derived paint and dimensions available with automatic suggestions disabled.
 
 ## M5 Photograph and fit an item
 
@@ -117,4 +117,4 @@ No store publication is required to validate the idea. Keep all app functionalit
 | Sustained rendering | Repeat a 60-second walk, orbit, zoom, Accessories open/close and Play cycle with the heaviest four-slot look after ten minutes of use. Target every one-second interval at or above 30 displayed FPS and p95 frame time at most 33.3 ms. Log device, OS, GPU, build, temperatures if available, draw calls, triangles and frame pacing. Cross-check the in-app loop meter with native frame traces. |
 | Recovery and fallback | Exercise denied permissions, bad light, ambiguous crops, cloud-only files, backgrounding, repeated swaps, disk full, process death and damaged caches. Confirm manual completion, bounded memory after repeated swaps, no draft leakage and intact old saves. Reduce render resolution, thumbnail size and analysis detail if needed. Keep manual controls available on an unsupported GPU and report the failed 3D gate. |
 
-For the implemented catalog, [the wardrobe checks](tests/wardrobe.test.cjs) cover geometry, compatibility, storage and disposal. The [README](README.md#expanded-offline-wardrobe) records results and reproduction steps. These checks cannot establish the future photo matching accuracy or physical device frame rate.
+For the implemented catalog, [the wardrobe checks](tests/wardrobe.test.cjs) cover geometry, compatibility, storage and disposal. The [README](README.md#expanded-offline-wardrobe) records results and reproduction steps. These checks cannot establish real-photo matching accuracy or physical device frame rate.

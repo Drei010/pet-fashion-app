@@ -35,18 +35,22 @@ const camera = new Matrix4().makeRotationX(0.16).multiply(new Matrix4().makeRota
 const key = new Vector3(-4, 6, 4).normalize(),
   rim = new Vector3(2, 4, -4).normalize();
 
-function render({ geometry, texture }, id, cameraView = camera) {
+// The offline photo index uses the same projection with just the alpha channel.
+function rasterize({ geometry, texture, bones }, cameraView, size, headOnly = false) {
   const tint = new Color();
-  const { position, uv } = geometry.attributes;
-  const projected = Array.from({ length: position.count }, (_, i) =>
-    new Vector3().fromBufferAttribute(position, i).applyMatrix4(cameraView),
-  );
-  const bounds = new Box3().setFromPoints(projected);
+  const { position, uv, skinIndex } = geometry.attributes;
+  const bounds = new Box3();
+  const projected = Array.from({ length: position.count }, (_, i) => {
+    if (headOnly && !['Head', 'EarL', 'EarR'].includes(bones[skinIndex.getX(i)])) return;
+    const p = new Vector3().fromBufferAttribute(position, i).applyMatrix4(cameraView);
+    bounds.expandByPoint(p);
+    return p;
+  });
   const center = bounds.getCenter(new Vector3()),
     extent = bounds.getSize(new Vector3());
   const offset = new Vector3(size / 2, size / 2, 0);
   for (const p of projected)
-    p.sub(center)
+    p?.sub(center)
       .multiplyScalar((size * 0.93) / Math.max(extent.x, extent.y))
       .add(offset);
   const depth = new Float32Array(size * size).fill(-Infinity);
@@ -62,6 +66,7 @@ function render({ geometry, texture }, id, cameraView = camera) {
       a = projected[i],
       b = projected[j],
       c = projected[k];
+    if (!a || !b || !c) continue;
     normal.crossVectors(normal.subVectors(b, a), edge.subVectors(c, a));
     const area = normal.z;
     if ((wardrobe ? Math.abs(area) : area) < 0.0001) continue;
@@ -85,7 +90,10 @@ function render({ geometry, texture }, id, cameraView = camera) {
           at = (size - 1 - y) * size + x;
         if (z <= depth[at]) continue;
         depth[at] = z;
-        if (wardrobe) {
+        if (!texture && !wardrobe) {
+          colors[at * 4 + 3] = 255;
+          continue;
+        } else if (wardrobe) {
           colors[at * 4] = tint.r * 255 * gain;
           colors[at * 4 + 1] = tint.g * 255 * gain;
           colors[at * 4 + 2] = tint.b * 255 * gain;
@@ -98,6 +106,11 @@ function render({ geometry, texture }, id, cameraView = camera) {
         colors[at * 4 + 3] = 255;
       }
   }
+  return colors;
+}
+
+function render(model, id, cameraView = camera) {
+  const colors = rasterize(model, cameraView, size);
   for (let y = 0; y < cell; y++)
     for (let x = 0; x < cell; x++) {
       const at = 2 * y * size + 2 * x;
@@ -133,4 +146,5 @@ async function bake() {
     ),
   );
 }
-bake();
+exports.rasterize = rasterize;
+if (require.main === module) bake();
