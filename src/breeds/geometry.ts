@@ -2,7 +2,7 @@ import { BufferGeometry, Float32BufferAttribute, Uint16BufferAttribute } from 't
 import type { Form } from '../design';
 import type { Pet } from '../pets';
 import type { Breed } from './catalog';
-import { ears, tails } from './profiles';
+import { ears, looseEars, tails } from './profiles';
 import { buildFrame, buildParts } from './anatomy';
 
 type Point = [number, number, number];
@@ -19,7 +19,9 @@ export function breedGeometry(
   shape: Pet['shape'],
   form: Form,
   covered = false,
+  looseHair = false,
 ) {
+  const loose = breed.fur === 'topknot' && looseHair;
   const cat = breed.species === 'Cat';
   const frame = buildFrame(shape, cat);
   // Same axes and body scales as tools/mochi.py.
@@ -54,6 +56,8 @@ export function breedGeometry(
           y = 1.75 + dy + (y - 1.74 - dy) * (breed.fur === 'topknot' ? 0.94 : 0.67);
           z = 1.39 * sz + (z - 1.39 * sz) * 0.85;
         } else {
+          // The loose crown follows the skull and tucks flat under hats.
+          if (loose && !covered) y += 0.43 * Math.max(0, y - dy - 1.86);
           const lower = Math.max(0, Math.min(1, (1.76 + dy - y) * 1.7));
           x *= 1 - 0.26 * lower;
           z -= 0.14 * lower * Math.max(0, z - 0.68 * sz);
@@ -164,7 +168,7 @@ export function breedGeometry(
 
   for (const side of [-1, 1]) {
     const joint = side === 1 ? 'EarL' : 'EarR';
-    const profile = ears[breed.ears];
+    const profile = loose ? looseEars : ears[breed.ears];
     const earScale = breed.earSize * (1 + 0.26 * form.ears);
     function ear(inner: boolean) {
       const shrink = inner ? 0.65 : 1;
@@ -196,7 +200,7 @@ export function breedGeometry(
       const high = breed.ears === 'butterfly';
       for (let i = 0; i < 3; i++)
         tuft(
-          side * ((high ? 1 : 0.85) + i * 0.12),
+          side * (loose ? 0.73 + i * 0.09 : (high ? 1 : 0.85) + i * 0.12),
           2.03 - (high ? 0.12 : 0.77) * earScale + i * 0.05,
           high ? 0.73 : 1.16,
           0.127,
@@ -226,6 +230,12 @@ export function breedGeometry(
         break;
       }
       case 'topknot':
+        if (loose) {
+          tuft(side * 0.29, 1.33, 1.48, 0.29, 0.21, 0.18, 12);
+          tuft(side * 0.42, 1.04, 1.16, 0.32, 0.31, 0.29, 12);
+          tuft(side * 0.72, 1.35, 1.06, 0.18, 0.37, 0.2, 30);
+          break;
+        }
         // White divided moustache, chin fringe and pale arcs above the eyes.
         tuft(side * 0.265, 1.324, 1.492, 0.265, 0.262, 0.18, 12);
         tuft(side * 0.398, 1.127, 1.257, 0.205, 0.326, 0.222, 12);
@@ -258,8 +268,9 @@ export function breedGeometry(
   }
 
   if (breed.fur === 'topknot') {
-    tuft(0, 1.028, 1.304, 0.327, 0.24, 0.17, 12);
-    if (!covered) {
+    if (loose) tuft(0, 0.91, 1.26, 0.48, 0.26, 0.18, 12);
+    else tuft(0, 1.028, 1.304, 0.327, 0.24, 0.17, 12);
+    if (!covered && !loose) {
       const hair = [
         [2.28, 0.86, 0],
         [2.396, 0.91, 0.186],
@@ -284,7 +295,7 @@ export function breedGeometry(
       );
     }
   }
-  buildParts(loft, breed, shape, form, hx, sx, sz, dy, length);
+  buildParts(loft, breed, shape, form, hx, sx, sz, dy, length, loose);
   const { skull, crown, reach } = frame;
   for (let i = 0; i < xyz.length; i += 3) {
     const bone = bones[joints[(i / 3) * 4]];

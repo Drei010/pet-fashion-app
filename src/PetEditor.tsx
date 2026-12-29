@@ -164,6 +164,7 @@ function Options<T extends string>({
 const tabs = ['Looks', 'Shape', 'Patches', 'Try on'] as const;
 export function Editor({
   pet,
+  items,
   existing,
   change,
   save,
@@ -173,6 +174,7 @@ export function Editor({
   turn,
 }: {
   motions: ReactNode;
+  items: Library['items'];
   turn: (zone?: Zone) => void;
   pet: Pet;
   existing: boolean;
@@ -217,6 +219,7 @@ export function Editor({
     return (
       <View>
         <Accessories
+          items={items}
           category={category}
           compact
           pet={pet}
@@ -328,6 +331,15 @@ export function Editor({
               />
             </View>
             <BreedButton pet={pet} open={() => setBeforeBreed(pet)} />
+            {pet.design && breedById(pet.breed)?.fur === 'topknot' && (
+              <Options
+                options={['Loose hair', 'Topknot']}
+                value={pet.design.looseHair ? 'Loose hair' : 'Topknot'}
+                choose={(style) =>
+                  editDesign({ ...pet.design!, looseHair: style === 'Loose hair' })
+                }
+              />
+            )}
             <Options
               options={shapes}
               value={pet.shape}
@@ -337,7 +349,13 @@ export function Editor({
               }}
             />
             <Options
-              options={pet.breed ? ['Breed', ...patterns] : patterns}
+              options={
+                pet.breed
+                  ? ['Breed', ...patterns]
+                  : pet.design
+                    ? patterns
+                    : patterns.filter((p) => p !== 'Mask')
+              }
               value={pet.pattern}
               choose={(pattern) => change({ ...pet, pattern })}
             />

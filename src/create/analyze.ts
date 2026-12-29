@@ -31,7 +31,7 @@ const full = { x: 0, y: 0, w: 1, h: 1 };
 const col = (i: number) => i % n,
   row = (i: number) => Math.floor(i / n);
 const rgb = (c: number) => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
-const distance = (a: number, b: number) =>
+export const distance = (a: number, b: number) =>
   ((a >> 16) - (b >> 16)) ** 2 +
   (((a >> 8) & 255) - ((b >> 8) & 255)) ** 2 +
   ((a & 255) - (b & 255)) ** 2;
@@ -64,7 +64,7 @@ export function box(a: Point, b: Point) {
     h: Math.abs(a.y - b.y),
   };
 }
-function median(list: number[]) {
+export function median(list: number[]) {
   const values = list.map(rgb);
   return [0, 1, 2].reduce(
     (color, channel) =>
@@ -77,14 +77,17 @@ export function sample(frame: Frame, p: Point) {
     y = limit(Math.floor(p.y * n), 1, n - 2);
   return hex(median([-n, -1, 0, 1, n].map((d) => frame.pixels[x + y * n + d])));
 }
-function groups(indices: number[]) {
+export function groups(indices: number[], diagonal = false) {
+  const steps = [-n, n, -1, 1];
+  if (diagonal) steps.push(-n - 1, -n + 1, n - 1, n + 1);
   const pending = new Set(indices),
     groups: number[][] = [];
   for (const start of pending) {
     const group = [start];
     pending.delete(start);
     for (const i of group) {
-      for (const j of [i - n, i + n, i - 1, i + 1]) {
+      for (const step of steps) {
+        const j = i + step;
         if (Math.abs(col(i) - col(j)) <= 1 && pending.delete(j)) group.push(j);
       }
     }
@@ -95,7 +98,7 @@ function groups(indices: number[]) {
 
 // Work on a 64×64 color grid. Prefer a system foreground mask. With no
 // classifier available, a border estimate is a cue, never a species label.
-export function inspect(shot: Shot) {
+export function inspect(shot: Shot, diagonal = false) {
   const { frame, crop = full } = shot;
   const pixels = frame.pixels;
   const all = pixels.map((_, i) => i).filter((i) => inside(i, crop));
@@ -110,6 +113,7 @@ export function inspect(shot: Shot) {
   const mask = frame.mask?.some(Boolean) ? frame.mask : null;
   const pieces = groups(
     all.filter((i) => (mask ? mask[i] > 0 : distance(pixels[i], bg) > 38 ** 2)),
+    diagonal,
   );
   const primary = pieces[0] ?? [];
   const area = primary.length / Math.max(1, all.length);
@@ -160,6 +164,39 @@ const normalized = (i: number, b: Box) => ({
   x: ((col(i) + 0.5) / n - b.x) / b.w,
   y: ((row(i) + 0.5) / n - b.y) / b.h,
 });
+
+// A light blaze and two dark eye/ear regions can average to a color the
+// pet doesn't have. Require contrast on both sides of a reviewed portrait.
+function portraitMask(indices: number[], pixels: number[], rect: Box) {
+  const at = (x: number, y: number) => {
+    const cells = indices.filter((i) => {
+      const p = normalized(i, rect);
+      return Math.abs(p.x - x) < 0.085 && Math.abs(p.y - y) < 0.09;
+    });
+    return cells.length >= 8 ? median(cells.map((i) => pixels[i])) : undefined;
+  };
+  const forehead = at(0.5, 0.2);
+  const chin = at(0.5, 0.87);
+  const left = at(0.15, 0.48);
+  const right = at(0.85, 0.48);
+  if (forehead === undefined || chin === undefined || left === undefined || right === undefined)
+    return;
+  const light = Math.min(luminance(forehead), luminance(chin));
+  if (distance(left, right) > 75 ** 2 || distance(forehead, chin) > 90 ** 2) return;
+  for (const dark of [left, right, at(0.33, 0.43), at(0.67, 0.43)]) {
+    if (dark === undefined || light - luminance(dark) < 60) return;
+  }
+  // Sample the lit side of the coat so portrait shadows aren't baked into
+  // the surface and shaded again by the scene lights.
+  const highlights = indices
+    .filter((i) => distance(pixels[i], forehead) < 75 ** 2)
+    .map((i) => pixels[i])
+    .sort((a, b) => luminance(b) - luminance(a));
+  return {
+    coat: hex(median(highlights.slice(0, Math.ceil(highlights.length / 4))) || forehead),
+    marks: hex(median([left, right])),
+  };
+}
 
 export function analyze(shot: Shot, angle: Angle) {
   const { frame } = shot;
@@ -238,6 +275,7 @@ export function analyze(shot: Shot, angle: Angle) {
   });
   return {
     base: hex(base),
+    mask: shot.faceOnly && angle === 'Front' ? portraitMask(sample, pixels, box) : undefined,
     accent,
     patches,
     shape,
@@ -274,6 +312,12 @@ export function suggest(
   paint.chest = front && !front.shot.faceOnly ? front.cue.chest : undefined;
   paint.tip = shots.find((x) => x.angle === 'Rear')?.cue.base ?? profile?.cue.tip;
   paint.patches = shots.flatMap((x) => x.cue.patches);
+  const mask = shots.length === 1 && front?.cue.mask;
+  if (mask && front) {
+    paint.coat = front.shot.coat ?? mask.coat;
+    paint.marks = front.shot.marks ?? mask.marks;
+    paint.patches = [];
+  }
   const step = (amount: number) => Math.round(limit(amount, -1, 1) * 4) / 4;
   if (front) {
     form.head = step((front.cue.ratio - (front.shot.faceOnly ? 1.1 : 0.65)) * 1.4);
@@ -305,6 +349,6 @@ export function suggest(
     accent: nearest(paint.marks),
     // Keep a one-sided mark local. Classic would repeat the sampled
     // accent on the entire muzzle, socks, chest and underside.
-    pattern: 'Solid' as const,
+    pattern: mask ? ('Mask' as const) : ('Solid' as const),
   };
 }

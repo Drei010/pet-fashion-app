@@ -9,7 +9,7 @@
     "ios": "expo run:ios --configuration Release --device",
     "android": "expo run:android --variant release --device",
     "typecheck": "tsc --noEmit",
-    "breeds:compile": "tsc --ignoreConfig --target es2022 --module commonjs --moduleResolution node --ignoreDeprecations 6.0 --strict --skipLibCheck --outDir .expo/breeds src/wearables/index.ts src/scene/shape.ts src/breeds/select.ts src/library.ts src/create/match.ts",
+    "breeds:compile": "tsc --ignoreConfig --types node --target es2022 --module commonjs --moduleResolution node --ignoreDeprecations 6.0 --strict --skipLibCheck --outDir .expo/breeds src/wearables/index.ts src/scene/shape.ts src/breeds/select.ts src/library.ts src/create/match.ts src/create/itemMatch.ts",
     "breeds:previews": "npm run breeds:compile && node tools/render-breeds.cjs && node tools/render-breeds.cjs --examples",
     "test:breeds": "npm run breeds:compile && node --test tests/breeds.test.cjs tests/matching.test.cjs",
     "test": "playwright test",
@@ -17,6 +17,8 @@
     "wardrobe:previews": "npm run breeds:compile && node tools/render-breeds.cjs --wardrobe",
     "wardrobe:export": "npm run breeds:compile && node tools/export-wardrobe.cjs",
     "test:wardrobe": "npm run breeds:compile && node --test tests/wardrobe.test.cjs tests/breeds.test.cjs",
+    "items:index": "npm run breeds:compile && node tools/index-items.cjs",
+    "test:items": "npm run breeds:compile && node --test tests/item-match.test.cjs tests/item-geometry.test.cjs",
     "breeds:index": "npm run breeds:compile && node tools/index-breeds.cjs"
   },
   "dependencies": {

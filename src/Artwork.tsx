@@ -5,6 +5,7 @@ const lines = {
   down: 'M5 9l7 7 7-7',
   plus: 'M12 4v16M4 12h16',
   minus: 'M4 12h16',
+  camera: 'M3 6.5h4L9 4h6l2 2.5h4v14H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
   sliders: 'M3 6h6m4 0h8M3 12h11m4 0h3M3 18h4m4 0h10M9 4v4m5 2v4m-7 2v4',
   Sit: 'M4 20h16M8 17v-5a4 4 0 0 1 4-4h2l2-5 3 5h2l-1 3h-3v6m-4-3v3M8 17c-5 0-6-4-4-6',
   Idle: 'M21 3C17 7 7 3 4.5 11.5A6.8 6.8 0 0 0 15 19C20 16 21 10 21 3ZM3 21L14 11',

@@ -13,6 +13,7 @@ function rgb(hex: string) {
 
 export function paint({ base, accent, pattern, design, breed }: Coat) {
   const solid = pattern === 'Solid';
+  const masked = pattern === 'Mask';
   const custom = design?.paint;
   const primary = custom?.coat ?? colors[base],
     secondary = solid ? primary : (custom?.marks ?? colors[accent]);
@@ -26,7 +27,7 @@ export function paint({ base, accent, pattern, design, breed }: Coat) {
         ? 'C7753C'
         : 'DBAE8A'
       : 'B45524',
-    secondary,
+    masked ? primary : secondary,
     'FFFCF2',
     'F89983',
     '4C2721',
@@ -52,9 +53,9 @@ export function paint({ base, accent, pattern, design, breed }: Coat) {
     profile?.iris ?? '6FDEC2',
     '077367',
     'FFE890',
-    custom?.chest ?? trim?.bib ?? secondary,
-    custom?.tip ?? trim?.tail ?? secondary,
-    trim?.ear ?? primary,
+    custom?.chest ?? trim?.bib ?? (masked ? primary : secondary),
+    custom?.tip ?? trim?.tail ?? (masked ? primary : secondary),
+    masked ? secondary : (trim?.ear ?? primary),
     trim?.dark ?? primary,
   ].map(rgb);
   const patches = custom?.patches.map((p) => ({ ...p, rgb: rgb(p.color) })) ?? [];
@@ -88,6 +89,11 @@ export function paint({ base, accent, pattern, design, breed }: Coat) {
         }
         shade =
           tiles[style ? marking(style.pattern, face, a, h, i % 128 < 64) : cheeks || mark ? 2 : 0];
+        if (masked) {
+          // Leave the forehead, blaze, muzzle and unseen body in the coat color.
+          const eye = ((a - 0.72) / 0.56) ** 2 + ((h - 0.1) / 0.39) ** 2;
+          shade = tiles[face && eye < 1 ? 30 : 0];
+        }
         if (patches.length) {
           // Project the two UV spheres onto the reviewed camera planes.
           // Pet left is +X. The nose (+Z) points up in a top view.

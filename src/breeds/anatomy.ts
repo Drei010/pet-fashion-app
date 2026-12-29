@@ -44,6 +44,7 @@ export function buildParts(
   sz: number,
   dy: number,
   length: number,
+  loose: boolean,
 ) {
   const cat = breed.species === 'Cat';
   // Join the shoulders to the moving skull with a faceted, sloping neck.
@@ -181,7 +182,7 @@ export function buildParts(
     ],
     5,
   );
-  if (breed.fur !== 'topknot')
+  if (breed.fur !== 'topknot' || loose)
     jaw(
       [
         [1.29, 1.12, 0, 0],

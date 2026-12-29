@@ -12,7 +12,7 @@ const loader = new GLTFLoader().register(() => ({
   loadTexture: async () => new Texture(),
 }));
 const cache = new Map();
-exports.build = async (breed, shape = breed.shape, edits = {}) => {
+exports.build = async (breed, shape = breed.shape, edits = {}, looseHair = false) => {
   const pet = tryBreed({ ...newPet('preview'), name: 'Preview' }, breed, false);
   pet.shape = shape;
   Object.assign(pet.design.form, edits);
@@ -34,6 +34,7 @@ exports.build = async (breed, shape = breed.shape, edits = {}) => {
     breed,
     shape,
     bones,
+    looseHair,
   });
   return { pet, mesh, bones, geometry, scene, animations, texture: paint(pet) };
 };

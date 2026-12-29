@@ -21,7 +21,7 @@ const green = '#176149',
 const sheet = require('../../assets/breeds.png');
 
 function Portrait({ breed }: { breed: Breed }) {
-  const index = breeds.indexOf(breed);
+  const index = breeds.findIndex((entry) => entry.id === breed.id);
   const size = 56;
   return (
     <View style={styles.portrait}>

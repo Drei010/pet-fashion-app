@@ -5,6 +5,7 @@ import {
   CylinderGeometry,
   Float32BufferAttribute,
   LatheGeometry,
+  type Matrix4,
   PlaneGeometry,
   Quaternion,
   SphereGeometry,
@@ -13,6 +14,7 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { PhotoItem } from '../items';
 
 export type Point = [number, number, number];
 export const { sin, cos, PI } = Math;
@@ -30,8 +32,14 @@ export const ivory = 0xfff0cf,
 // topology, transformations and batching. Only the fabric profiles are bespoke.
 export class MeshBuilder {
   private parts: BufferGeometry[] = [];
+  transform?: Matrix4;
+  readonly palette: number[];
+  constructor(readonly item?: PhotoItem) {
+    this.palette = item?.colors.map((hex) => parseInt(hex, 16)) ?? [];
+  }
 
   private add(color: number, geometry: BufferGeometry) {
+    if (this.transform) geometry.applyMatrix4(this.transform);
     const tint = new Color(color);
     const colors = new Float32Array(geometry.attributes.position.count * 3);
     for (let i = 0; i < colors.length; i += 3) tint.toArray(colors, i);
@@ -56,6 +64,11 @@ export class MeshBuilder {
   ring(color: number, profile: [number, number][], depth = 1, z = 0, x = 0, sides = 24) {
     const path = profile.map(([y, r]) => new Vector2(r, y));
     this.add(color, new LatheGeometry(path, sides).scale(1, 1, depth).translate(x, 0, z));
+  }
+
+  // A fan on the underlying surface keeps printed dots flat and inexpensive.
+  dot(color: number, point: (u: number, v: number) => Point) {
+    this.surface(color, 2, 8, (row, angle) => point(row * sin(angle), row * cos(angle)));
   }
 
   ball(
@@ -101,7 +114,7 @@ export class MeshBuilder {
     });
   }
 
-  flower(color: number, x: number, y: number, z: number, r: number, petals = 6) {
+  flower(color: number, x: number, y: number, z: number, r: number, petals = 6, center?: number) {
     for (let k = 0; k < petals; k++) {
       const a = (tau * k) / petals;
       this.ball(
@@ -116,7 +129,17 @@ export class MeshBuilder {
         6,
       );
     }
-    this.ball(gold, x, y, z + r * 0.19, r * 0.41, r * 0.41, r * 0.31);
+    this.ball(
+      center ?? gold,
+      x,
+      y,
+      z + r * 0.19,
+      r * 0.41,
+      r * 0.41,
+      r * 0.31,
+      0,
+      center === undefined ? 10 : 6,
+    );
   }
 
   bow(color: number, x: number, y: number, z: number, r: number, knot = gold) {

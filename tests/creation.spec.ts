@@ -14,14 +14,31 @@ async function begin(page: Page) {
 }
 
 // Draw our own repeatable, one-sided color target. No external test media.
-async function loadView(page: Page, kind: 'plain' | 'patch' | 'dark' | 'dim' | 'broken') {
+async function loadView(
+  page: Page,
+  kind: 'plain' | 'patch' | 'dark' | 'dim' | 'broken' | 'portrait',
+) {
   const png = await page.evaluate((kind) => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 384;
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = kind === 'dark' ? '#101010' : '#faf9f0';
     ctx.fillRect(0, 0, 384, 384);
-    if (kind !== 'dark') {
+    if (kind === 'portrait') {
+      // An independent rounded head with dropped ears and a two-tone mask.
+      ctx.fillStyle = '#cfc4b4';
+      ctx.fill(
+        new Path2D(
+          'M192 54 C90 54 32 182 32 240 Q32 330 192 330 Q352 330 352 240 C352 182 294 54 192 54',
+        ),
+      );
+      ctx.fillStyle = '#3b291e';
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(192 + side * 90, 178, 61, 38, 0, 0, 2 * Math.PI);
+        ctx.fill();
+      }
+    } else if (kind !== 'dark') {
       ctx.fillStyle = kind === 'dim' ? '#101010' : '#cb8957';
       ctx.fillRect(72, 115, 226, 132);
       ctx.fillRect(88, 221, 30, 83);
@@ -260,6 +277,40 @@ test('photo suggestions keep a one-sided coat through alternatives, search, save
   await matches.nth(1).click();
   await click(page, 'Cancel');
   expect(await library(page)).toEqual(saved);
+});
+
+test('two-tone portrait keeps the brush-down, mask and collar through a restart', async ({
+  page,
+}, info) => {
+  await begin(page);
+  await click(page, 'Quick Create');
+  await loadView(page, 'portrait');
+  await click(page, 'Face only');
+  const dialog = page.getByRole('dialog');
+  for (const name of ['Dog', 'Compact'])
+    await dialog.getByRole('button', { name, exact: true }).click();
+  await click(page, 'One pet · angles confirmed');
+  await click(page, 'Preview pet');
+  await expect(suggestions(page).first()).toHaveAccessibleName('Preview Shih Tzu');
+  await expect(button(page, 'Mask')).toHaveAttribute('aria-selected', 'true');
+  await expect(button(page, 'Loose hair')).toHaveAttribute('aria-selected', 'true');
+  await click(page, 'Topknot');
+  await expect(button(page, 'Topknot')).toHaveAttribute('aria-selected', 'true');
+  await click(page, 'Loose hair');
+  await click(page, 'Try on');
+  await page.getByRole('tab', { name: 'Collars' }).click();
+  await click(page, 'Paw tag');
+  await page.screenshot({ path: info.outputPath('portrait-collar.png') });
+  await click(page, 'Done');
+  await click(page, 'Save');
+  await page.reload();
+  await expect(page.getByTestId('performance')).toBeEnabled();
+  expect((await library(page)).pets[1]).toMatchObject({
+    breed: 'shih-tzu',
+    pattern: 'Mask',
+    outfit: { Collars: 'Tag' },
+    design: { looseHair: true, paint: { coat: 'CFC4B4', marks: '3B291E', patches: [] } },
+  });
 });
 
 test('portrait crop requires a body and preserves it in both pickers', async ({ page }, info) => {

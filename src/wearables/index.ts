@@ -1,5 +1,6 @@
 import { DoubleSide, Euler, MathUtils, Mesh, MeshLambertMaterial, type Object3D } from 'three';
 import { breedById } from '../breeds/catalog';
+import type { PhotoItem } from '../items';
 import { anchorShape } from '../scene/shape';
 import { baseFit, fitKey, type Pet } from '../pets';
 import { anchors, categories, designs, embedded, type DesignId } from '../wardrobe';
@@ -15,8 +16,8 @@ for (const id of designs.Glasses) builders.set(id, (m) => glasses(m, id));
 for (const id of designs.Collars) builders.set(id, (m) => collar(m, id));
 for (const id of designs.Outfits) builders.set(id, (m) => outfit(m, id));
 
-export function makePiece(id: DesignId) {
-  const m = new MeshBuilder();
+export function makePiece(id: DesignId, item?: PhotoItem) {
+  const m = new MeshBuilder(item);
   builders.get(id)!(m);
   const mesh = new Mesh(
     m.finish(),
@@ -26,7 +27,7 @@ export function makePiece(id: DesignId) {
       side: DoubleSide,
     }),
   );
-  mesh.name = id;
+  mesh.name = item?.id ?? id;
   return mesh;
 }
 
@@ -37,6 +38,7 @@ export function wardrobeFor(scene: Object3D) {
     const anchor = scene.getObjectByName(anchors[category])!;
     const originals = embedded[category].map((id) => scene.getObjectByName(id)!);
     let current: ReturnType<typeof makePiece> | undefined;
+    let recipe = '';
     function clear() {
       if (!current) return;
       current.removeFromParent();
@@ -44,7 +46,7 @@ export function wardrobeFor(scene: Object3D) {
       current.material.dispose();
       current = undefined;
     }
-    function equip(pet: Pet) {
+    function equip(pet: Pet, items: readonly PhotoItem[]) {
       const breed = breedById(pet.breed);
       const origin = (anchor.userData.origin ??= anchor.position.clone());
       const fit = pet.fits[fitKey(pet, category)] ?? baseFit;
@@ -64,10 +66,26 @@ export function wardrobeFor(scene: Object3D) {
       anchor.scale.set(rest.x, rest.y, rest.z).multiplyScalar(fit.scale / 100);
       const id = pet.outfit[category];
       for (const mesh of originals) mesh.visible = mesh.name === id;
-      if (current?.name !== id) clear();
-      if (!id || originals.some((obj) => obj.visible)) return;
+      const custom = id?.startsWith('item-');
+      const item = custom ? items.find((i) => i.id === id && i.category === category) : undefined;
+      // Renaming a draft, switching pets or changing a fit needn't regenerate the mesh.
+      const next = item
+        ? JSON.stringify([
+            item.base,
+            item.colors,
+            item.pattern,
+            item.width,
+            item.length,
+            item.trim,
+            item.pleats,
+            item.bow,
+          ])
+        : '';
+      if (current?.name !== id || next !== recipe) clear();
+      if (!id || (custom && !item) || originals.some((obj) => obj.visible)) return;
       if (!current) {
-        current = makePiece(id as DesignId);
+        current = makePiece(item?.base ?? (id as DesignId), item);
+        recipe = next;
         // Match the bind-pose scales from tools/mochi.py. The anchor adds
         // breed, form, user translation, rotation and scale independently.
         const cat = pet.species === 'Cat' ? 0.91 : 1;
@@ -93,13 +111,14 @@ export function wardrobeFor(scene: Object3D) {
       }
       // Lower charms past the shorter jaw on compact breed presets.
       if (category === 'Collars')
-        current.position.y = breed && pet.shape === 'Compact' ? -0.153 : 0;
+        current.position.y =
+          breed && breed.fur !== 'topknot' && pet.shape === 'Compact' ? -0.153 : 0;
     }
     return { equip, clear };
   });
   return {
-    equip(pet: Pet) {
-      for (const slot of slots) slot.equip(pet);
+    equip(pet: Pet, items: readonly PhotoItem[] = []) {
+      for (const slot of slots) slot.equip(pet, items);
     },
     dispose() {
       for (const slot of slots) slot.clear();

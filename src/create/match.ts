@@ -5,8 +5,9 @@ import { inspect, type Shot } from './analyze';
 import { outline, type Outline, type Viewpoint } from './outline';
 
 export type BreedIndex = Record<string, Record<Viewpoint, Outline[]>>;
+type Match = Breed & { looseHair?: boolean };
 export type Suggestions = {
-  choices: Breed[];
+  choices: Match[];
   keepShape: boolean;
   review: boolean;
 };
@@ -56,7 +57,7 @@ export function matchBreeds(
   species: Pet['species'],
   index: BreedIndex,
   analysis = inspect(shot),
-): Breed[] {
+): Match[] {
   const { rect, region, single } = analysis;
   const { aspect } = shot.frame;
   if (!single || !Number.isFinite(aspect) || aspect <= 0) return [];
@@ -70,11 +71,18 @@ export function matchBreeds(
   for (const breed of breeds) {
     if (breed.species !== species) continue;
     let score = Infinity;
+    let choice: Match = breed;
     for (const model of index[breed.id]?.[view] ?? []) {
-      score = Math.min(score, distance(photo, model, !!shot.legsHidden));
-      if (flipped) score = Math.min(score, distance(flipped, model, false));
+      const d = Math.min(
+        distance(photo, model, !!shot.legsHidden),
+        flipped ? distance(flipped, model, false) : Infinity,
+      );
+      if (d < score) {
+        score = d;
+        choice = model.looseHair ? { ...breed, looseHair: true } : breed;
+      }
     }
-    if (Number.isFinite(score)) scores.push({ breed, score });
+    if (Number.isFinite(score)) scores.push({ breed: choice, score });
   }
   return scores
     .sort((a, b) => a.score - b.score)

@@ -1,60 +1,25 @@
 import { useEffect, useState } from 'react';
-import { BackHandler, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { baseFit, fitKey, type Fit, type Pet } from './pets';
 import { Icon } from './Artwork';
-import { catalog, categories, sheetIds, type Category, type Item, type Outfit } from './wardrobe';
+import {
+  catalog,
+  categories,
+  type Category,
+  type Item,
+  type Outfit,
+  type PhotoId,
+  type DesignId,
+} from './wardrobe';
 
-const previews = {
-  Hat: { name: 'Daisy', image: require('../assets/wardrobe/hat.png'), color: '#ffebdb' },
-  Beanie: { name: 'Beanie', image: require('../assets/wardrobe/beanie.png'), color: '#f1eaff' },
-  Crown: { name: 'Crown', image: require('../assets/wardrobe/crown.png'), color: '#fff2ce' },
-  Round: { name: 'Round', image: require('../assets/wardrobe/round.png'), color: '#dff4ee' },
-  Shades: { name: 'Shades', image: require('../assets/wardrobe/shades.png'), color: '#e4edff' },
-  Hearts: { name: 'Hearts', image: require('../assets/wardrobe/hearts.png'), color: '#ffe6ef' },
-  Tag: { name: 'Paw tag', image: require('../assets/wardrobe/tag.png'), color: '#def6ef' },
-  Bow: { name: 'Bow tie', image: require('../assets/wardrobe/bow.png'), color: '#ffe6e2' },
-  Bandana: { name: 'Bandana', image: require('../assets/wardrobe/bandana.png'), color: '#e0f0ff' },
-  Hoodie: { name: 'Hoodie', image: require('../assets/wardrobe/hoodie.png'), color: '#dff5ec' },
-  Sailor: { name: 'Sailor', image: require('../assets/wardrobe/sailor.png'), color: '#e3f0ff' },
-  Bee: { name: 'Bee', image: require('../assets/wardrobe/bee.png'), color: '#fff1cd' },
-};
-
-const sheet = require('../assets/wardrobe/designs.png');
-const backgrounds = ['#ffebdb', '#e5f3ff', '#fff1d2', '#e4f6ef', '#f1eaff', '#ffe6ef'];
-
-function preview(id: Item) {
-  if (Object.hasOwn(previews, id)) return previews[id as keyof typeof previews];
-  const index = sheetIds.findIndex((key) => key === id);
-  return {
-    name: id.replace(/([a-z])([A-Z])/g, '$1 $2'),
-    index,
-    color: backgrounds[index % backgrounds.length],
-  };
-}
-
-function Thumbnail({ piece }: { piece: ReturnType<typeof preview> }) {
-  if ('image' in piece) return <Image source={piece.image} resizeMode="contain" style={s.image} />;
-  const { index } = piece;
-  const rows = Math.ceil(sheetIds.length / 8);
-  return (
-    <View style={[s.image, { overflow: 'hidden' }]}>
-      <Image
-        accessible={false}
-        source={sheet}
-        resizeMode="stretch"
-        style={{
-          position: 'absolute',
-          width: '800%',
-          height: `${rows * 100}%`,
-          top: `${-Math.floor(index / 8) * 100}%`,
-          left: `${-(index % 8) * 100}%`,
-        }}
-      />
-    </View>
-  );
-}
+import { randomUUID } from 'expo-crypto';
+import { ItemCapture } from './create/ItemCapture';
+import { newItem, type PhotoItem } from './items';
+import { Thumbnail, preview } from './Thumbnail';
 
 type Props = {
+  items: PhotoItem[];
+  onEdit?: (item: PhotoItem, suggestions?: DesignId[]) => void;
   category: Category;
   onCategory: (next: Category | null) => void;
   pet: Pet;
@@ -77,110 +42,73 @@ const adjustments = {
   Scale: [['scale', 'Size']],
 } as const;
 
-export function Accessories({ category, onCategory, pet, onFit, onChange, compact }: Props) {
+export function Accessories({
+  category,
+  onCategory,
+  pet,
+  onFit,
+  onChange,
+  compact,
+  items: custom,
+  onEdit,
+}: Props) {
+  const [capture, setCapture] = useState(false);
   const { outfit } = pet;
-  const [tool, setTool] = useState<keyof typeof adjustments | null>(null);
+  const [fitting, setFitting] = useState(false);
   const item = outfit[category];
   // Four tiles keep the live viewer at its original height even on small phones.
-  const items: (Item | undefined)[] = [undefined, ...catalog[category]];
+  const saved = custom.filter((i) => i.category === category);
+  const current = saved.find((i) => i.id === item);
+  const items: (Item | PhotoId | undefined)[] = [
+    undefined,
+    ...saved.map((i) => i.id),
+    ...catalog[category],
+  ];
   const pageCount = Math.ceil(items.length / 4);
   const [pages, setPages] = useState<Partial<Record<Category, number>>>({});
   const page = pages[category] ?? Math.floor(items.indexOf(item) / 4);
   function stepPage(direction: number) {
     setPages({ ...pages, [category]: (page + direction + pageCount) % pageCount });
   }
-  const key = fitKey(pet, category);
-  const fit = pet.fits[key] ?? baseFit;
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (tool) setTool(null);
+      if (fitting) setFitting(false);
       else onCategory(null);
       return true;
     });
     return () => back.remove();
-  }, [onCategory, tool]);
+  }, [onCategory, fitting]);
 
-  if (tool && item)
+  if (fitting && item)
     return (
-      <View>
-        <View style={s.row}>
-          <Text numberOfLines={1} adjustsFontSizeToFit style={[s.title, { fontSize: 21 }]}>
-            {preview(item).name} fit
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Reset fit"
-            style={s.clear}
-            onPress={() => onFit(key, baseFit)}
-          >
-            <Text style={s.text}>Reset fit</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" style={s.done} onPress={() => setTool(null)}>
-            <Text style={[s.text, { color: 'white' }]}>Back</Text>
-          </Pressable>
-        </View>
-        <View style={[s.row, s.tabs, { marginVertical: compact ? 7 : 13 }]}>
-          {(Object.keys(adjustments) as (keyof typeof adjustments)[]).map((t) => (
-            <Pressable
-              key={t}
-              accessibilityRole="tab"
-              aria-selected={tool === t}
-              onPress={() => setTool(t)}
-              style={[s.tab, t === tool && s.currentTab]}
-            >
-              <Text style={s.text}>{t}</Text>
-            </Pressable>
-          ))}
-        </View>
-        <View style={s.row}>
-          {adjustments[tool].map(([axis, label]) => {
-            const step = tool === 'Move' ? 2 : 5;
-            const [min, max] =
-              tool === 'Scale' ? [60, 150] : tool === 'Move' ? [-40, 40] : [-180, 180];
-            const button = (increase: boolean) => {
-              const value = fit[axis] + (increase ? step : -step);
-              const disabled = value < min || value > max;
-              return (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={(increase ? 'Increase ' : 'Decrease ') + label}
-                  disabled={disabled}
-                  style={[s.step, disabled && { opacity: 0.35 }]}
-                  onPress={() => onFit(key, { ...fit, [axis]: value })}
-                >
-                  <Icon name={increase ? 'plus' : 'minus'} size={19} />
-                </Pressable>
-              );
-            };
-            return (
-              <View
-                key={axis}
-                style={[
-                  s.item,
-                  { backgroundColor: '#edf5ec', borderRadius: 18, paddingVertical: 9 },
-                ]}
-              >
-                <Text style={s.text}>{label}</Text>
-                <Text style={[s.title, { flex: undefined, fontSize: 20 }]}>
-                  {fit[axis]}
-                  {tool === 'Scale' ? '%' : tool === 'Rotate' ? '°' : ' cm'}
-                </Text>
-                <View style={s.row}>
-                  {button(false)}
-                  {button(true)}
-                </View>
-              </View>
-            );
-          })}
-        </View>
-      </View>
+      <FitControls
+        category={category}
+        pet={pet}
+        onFit={onFit}
+        compact={compact}
+        name={current?.name ?? preview(item as Item).name}
+        close={() => setFitting(false)}
+      />
     );
 
   const empty = !categories.some((key) => outfit[key]);
   return (
     <View>
       <View style={s.row}>
-        <Text style={[s.title, compact && { fontSize: 21 }]}>Accessories</Text>
+        {current && onEdit ? (
+          <Pressable accessibilityRole="button" style={s.adjust} onPress={() => onEdit(current)}>
+            <Icon name="sliders" size={17} />
+            <Text style={s.text}>Edit item</Text>
+          </Pressable>
+        ) : (
+          <Text
+            adjustsFontSizeToFit
+            numberOfLines={1}
+            style={[s.title, compact && { fontSize: 21 }]}
+          >
+            Accessories
+          </Text>
+        )}
         <Pressable
           accessibilityRole="button"
           disabled={empty}
@@ -210,9 +138,10 @@ export function Accessories({ category, onCategory, pet, onFit, onChange, compac
       </View>
       <View style={s.row}>
         {items.slice(page * 4, page * 4 + 4).map((id) => {
-          const piece = id && preview(id);
+          const variant = saved.find((i) => i.id === id);
+          const piece = id && preview(variant?.base ?? (id as Item));
           const selected = id === outfit[category];
-          const name = piece?.name ?? 'None';
+          const name = variant?.name ?? piece?.name ?? 'None';
           return (
             <Pressable
               key={id ?? 'none'}
@@ -237,6 +166,13 @@ export function Accessories({ category, onCategory, pet, onFit, onChange, compac
                 ) : (
                   <Icon name="none" size={30} color="#80948b" />
                 )}
+                {variant && (
+                  <View style={s.palette}>
+                    {variant.colors.map((color, i) => (
+                      <View key={i} style={{ flex: 1, backgroundColor: '#' + color }} />
+                    ))}
+                  </View>
+                )}
                 {selected && (
                   <View style={s.check}>
                     <Icon name="check" color="white" size={15} />
@@ -250,17 +186,43 @@ export function Accessories({ category, onCategory, pet, onFit, onChange, compac
           );
         })}
       </View>
-      <View style={[s.row, { marginTop: 10 }]}>
+      {capture && onEdit && (
+        <ItemCapture
+          category={category}
+          onCancel={() => setCapture(false)}
+          onChoose={(family, base, changes, suggestions) => {
+            setCapture(false);
+            const item = newItem(`item-${randomUUID()}`, family, base);
+            const label = 'My ' + item.name;
+            let name = label;
+            for (let n = 2; custom.some((i) => i.name === name); n++) name = label + ' ' + n;
+            onEdit({ ...item, name, ...changes }, suggestions);
+          }}
+        />
+      )}
+      <View style={[s.row, { marginTop: 10, gap: compact ? 4 : 7 }]}>
+        {onEdit && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="From photo"
+            onPress={() => setCapture(true)}
+            style={[s.adjust, { backgroundColor: '#fff1d2', flex: 1.2 }]}
+          >
+            {!compact && <Icon name="camera" size={16} />}
+            <Text style={[s.text, { flexShrink: 1 }]} adjustsFontSizeToFit numberOfLines={1}>
+              From photo
+            </Text>
+          </Pressable>
+        )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Adjust fit"
           disabled={!item}
-          onPress={() => setTool('Move')}
+          onPress={() => setFitting(true)}
           style={[s.adjust, !item && { opacity: 0.55 }]}
         >
-          <Icon name="sliders" size={18} />
           <Text style={[s.text, { flexShrink: 1 }]} numberOfLines={1} adjustsFontSizeToFit>
-            {item && !compact ? 'Adjust ' + preview(item).name + ' fit' : 'Adjust fit'}
+            Adjust fit
           </Text>
         </Pressable>
         <View style={s.pager}>
@@ -289,7 +251,102 @@ export function Accessories({ category, onCategory, pet, onFit, onChange, compac
   );
 }
 
+export function FitControls({
+  name,
+  close,
+  pet,
+  category,
+  onFit,
+  compact,
+}: Pick<Props, 'category' | 'pet' | 'onFit' | 'compact'> & { name: string; close: () => void }) {
+  const [tool, setTool] = useState<keyof typeof adjustments>('Move');
+  const key = fitKey(pet, category);
+  const fit = pet.fits[key] ?? baseFit;
+  return (
+    <View>
+      <View style={s.row}>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[s.title, { fontSize: 21 }]}>
+          {name} fit
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Reset fit"
+          style={s.clear}
+          onPress={() => onFit(key, baseFit)}
+        >
+          <Text style={s.text}>Reset fit</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" style={s.done} onPress={close}>
+          <Text style={[s.text, { color: 'white' }]}>Back</Text>
+        </Pressable>
+      </View>
+      <View style={[s.row, s.tabs, { marginVertical: compact ? 7 : 13 }]}>
+        {(Object.keys(adjustments) as (keyof typeof adjustments)[]).map((t) => (
+          <Pressable
+            key={t}
+            accessibilityRole="tab"
+            aria-selected={tool === t}
+            onPress={() => setTool(t)}
+            style={[s.tab, t === tool && s.currentTab]}
+          >
+            <Text style={s.text}>{t}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <View style={s.row}>
+        {adjustments[tool].map(([axis, label]) => {
+          const step = tool === 'Move' ? 2 : 5;
+          const [min, max] =
+            tool === 'Scale' ? [60, 150] : tool === 'Move' ? [-40, 40] : [-180, 180];
+          const button = (increase: boolean) => {
+            const value = fit[axis] + (increase ? step : -step);
+            const disabled = value < min || value > max;
+            return (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={(increase ? 'Increase ' : 'Decrease ') + label}
+                disabled={disabled}
+                style={[s.step, disabled && { opacity: 0.35 }]}
+                onPress={() => onFit(key, { ...fit, [axis]: value })}
+              >
+                <Icon name={increase ? 'plus' : 'minus'} size={19} />
+              </Pressable>
+            );
+          };
+          return (
+            <View
+              key={axis}
+              style={[s.item, { backgroundColor: '#edf5ec', borderRadius: 18, paddingVertical: 9 }]}
+            >
+              <Text style={s.text}>{label}</Text>
+              <Text style={[s.title, { flex: undefined, fontSize: 20 }]}>
+                {fit[axis]}
+                {tool === 'Scale' ? '%' : tool === 'Rotate' ? '°' : ' cm'}
+              </Text>
+              <View style={s.row}>
+                {button(false)}
+                {button(true)}
+              </View>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
+  palette: {
+    position: 'absolute',
+    bottom: 4,
+    width: '62%',
+    height: 9,
+    borderRadius: 5,
+    flexDirection: 'row',
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'white',
+  },
   arrow: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   pager: {
     flexDirection: 'row',
@@ -301,12 +358,12 @@ const s = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     justifyContent: 'center',
-    gap: 7,
+    gap: 4,
     alignItems: 'center',
-    height: 41,
+    height: 44,
     borderRadius: 17,
     backgroundColor: '#f1f6ed',
-    paddingHorizontal: 6,
+    paddingHorizontal: 3,
   },
   step: {
     width: 39,
@@ -351,7 +408,6 @@ const s = StyleSheet.create({
     borderColor: 'transparent',
   },
   chosen: { borderColor: '#228562' },
-  image: { width: '88%', height: '88%' },
   name: { fontSize: 13, color: '#23493e' },
   check: {
     position: 'absolute',

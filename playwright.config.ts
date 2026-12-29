@@ -19,7 +19,7 @@ export default defineConfig({
     },
     ...(['chromium', 'webkit', 'firefox'] as const).map((browserName) => ({
       name: browserName,
-      testMatch: ['**/viewer.spec.ts', '**/creation.spec.ts'],
+      testMatch: ['**/viewer.spec.ts', '**/creation.spec.ts', '**/items.spec.ts'],
       use: { browserName, channel: browserName === 'chromium' ? 'chromium' : undefined },
     })),
   ],

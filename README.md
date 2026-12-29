@@ -1,6 +1,39 @@
-# FurBihis · M4 · Offline pet suggestions
+# FurBihis · M5 · Accessories from photos
 
-Make a faceted dog or cat from a photo, short video, several views or manual choices. Photos guide a bundled rig's shape and colors. Three.js renders and animates the result. Creation and dressing work locally without an account, backend, API key or paid credits. See the [M4 plan and acceptance checks](PLAN.md#m4-suggest-a-pet-from-the-120-designs).
+Make a faceted dog or cat from a photo, short video, several views or manual choices. Photos guide a bundled rig's shape and colors. Three.js renders and animates the result. Creation and dressing work locally without an account, backend, API key or paid credits. See the [milestones and device checks](PLAN.md#milestones-and-acceptance).
+
+## Accessories from photos
+
+Open a saved pet and tap **Accessories → From photo**. Choose **Collars**, **Dresses**, **Outfits**, **Hats** or **Glasses**. The Outfits tab starts with Dresses. Use Outfits in the photo screen for other garments and harnesses.
+
+| Compare shapes | Adjust a bow dress | Reopen a saved outfit |
+| --- | --- | --- |
+| <img src="docs/m5-matches.png" width="220" alt="Three suggestions for a flat pink dress with a gold belt"> | <img src="docs/m5-dress.png" width="220" alt="Side view of the edited skirt and bow during Play"> | <img src="docs/m5-reload.png" width="220" alt="Three custom pieces worn together after a restart"> |
+
+1. **Camera** or **Import** takes a single front view. Use a plain contrasting surface. Close collars with the hardware facing you, lay garments neckline up and photograph hats and glasses head-on. Tap opposite corners to crop, then rotate or retake as needed. Add a **Side or back** view to help compare shapes or **Detail** for a close-up of trim or hardware.
+2. Choose one of up to three suggestions. **All designs** works with uncertain photos or no camera. Use **Style** to compare alternatives on the pet. The catalog tiles show the original models. A color strip distinguishes personal copies.
+3. Name the item. **Shape** edits the selected mesh, including strap spacing, the skirt, trim or lens shape where applicable. **Colors** offers three material regions and solid, striped or dotted patterns. **Fit** moves, rotates, scales or resets this pet’s attachment. Drag to orbit and check Idle, Walk, Sit and Play. The preview uses virtual proportions. It cannot determine a physical size or simulate cloth.
+4. **Save** adds the item to that category and equips it. **Cancel** restores the previous selection and fits. Make another copy through From photo. Reuse saved pieces on other pets through Accessories or Try on. With a saved item equipped, **Edit item** updates the shared design. Confirming **Delete item** removes the piece and its fits from all pets. Tapping a selected piece or **Clear all** only takes clothing off the active pet.
+
+The [matcher](src/create/itemMatch.ts) compares visible edges, proportions and openings in a 64 × 64 grid against [556 bundled projections](assets/wardrobe/item-views.png) of 112 procedural designs. It uses colors and repeated marks as secondary signals. The original 12 embedded pieces remain available unchanged in the wardrobe. Unsupported objects such as shoes, toys and leashes need new attachment designs. An unrelated silhouette can still resemble a supported item. Always check the suggestion.
+
+A version 2 library holds [bounded recipes](src/items.ts) with a stable ID per item. A version 1 library upgrades in memory and is published on the next successful save. The same SQLite row holds the pets and recipes. Each pet stores its own fits by template revision, species, body, breed and item ID. Imported photos, masks and suggested designs are discarded after review. A failed save keeps the prior snapshot and leaves the draft open for retry.
+
+### M5 verification
+
+Run `npm run items:index` after changing the base meshes or measurements. `npm run test:items` checks the generated index, variant meshes, animated anchors and disposal. `npx playwright test tests/items.spec.ts tests/storage.spec.ts` covers import, crop, rotation, fallback, editing, independent fits, shared removal, migration, save failure and reload. The screenshots above use synthetic targets in Chromium at 393 × 852.
+
+| Synthetic test | Collars | Dresses | Other outfits | Hats | Glasses |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Canonical front view ranked first | 36/36 | 12/12 | 24/24 | 24/24 | 16/16 |
+| Changed angle, no mask, in first three | 29/36 | 10/12 | 22/24 | 21/24 | 16/16 |
+| No suggestion at changed angle | 2 | 0 | 1 | 3 | 0 |
+
+TypeScript and all 90 Playwright tests passed. After adding a second view and a saved dress to the browser scenario, all 23 focused item and storage checks passed across the logic suite, Chromium, WebKit and Firefox. A [Shih Tzu preset](docs/m5-shih-tzu.png) also reopened in Chromium with a custom bell collar and bow dress. Both used synthetic accessory images and manual style choices. The compact Shih Tzu uses a lower, wider collar position so the band and bell clear the chin. Four additional portrait checks passed across the logic suite and the three browsers.
+
+The 24 Node checks include 336 custom meshes across 12 rigs. All 4,032 combinations kept the correct anchor and stayed above the ground at seven sampled poses per motion. The largest tested custom piece had 3,080 triangles. These checks cannot detect every intersection with fur or other clothes. The original 112 procedural designs retained their M4 vertices, indices, normals and colors.
+
+On the development Mac with Node 24.15, matching one synthetic front grid per family took 0.55–2.71 ms at p95 across 200 runs per family after 20 warmups. This excludes capture, decoding, loading the index and rendering. These controlled projections reuse the source designs. The [real-photo pilot and physical device checks](PLAN.md#verification-and-performance) are still open. The local Android ARM64 APK and unsigned ARM64 iOS Simulator release build each bundle 12 rigs. The APK passed signature verification and has no internet permission.
 
 ## Offline shape suggestions
 
@@ -12,6 +45,8 @@ Go to **My pets → New pet → Quick Create**. Import one standing photo or cho
 
 These Chromium screenshots use a synthetic image. A new pet starts with the closest shape when the image passes the quality checks. Tap another card to compare it with the same coat, patches and form edits. **All designs** opens search and **Mixed / custom**. An unclear image can leave the choice to you. If the outline is missing or ambiguous, crop, retake or pick a design manually. Editing a saved pet never automatically selects a suggested breed. Rotate by dragging and use **Try on** for motion and outfit checks. Only **Save** writes the result. The photo, mask and shortlist stay out of the library.
 
+For a two-tone portrait with dark ears and matching patches around both eyes, **Mask** keeps the center of the face light. Change the sampled coat and marks in **Looks**. A Shih Tzu can wear **Loose hair** or a **Topknot**. The tied preset remains the default for manual selection.
+
 The [matcher](src/create/match.ts) ranks 60 designs of the confirmed species using [contour measurements](src/create/outline.ts) and Three.js vector distances. It compares the visible shape independently of coat color. The device reads a 292 KiB reference index and renders one design at a time. No additional models, native packages or remote services are needed. The suggestions describe similar shapes. They cannot determine ancestry or actual size.
 
 Run `npm run breeds:index` after changing the rigs or shape measurements. `npm run test:breeds` rebuilds the index in memory, checks it against the bundled copy and runs the [matching tests](tests/matching.test.cjs). The first result matched all 840 canonical projections. A separate synthetic check changed head width and body length by one editor step in opposite directions and rotated the camera by 5° either way.
@@ -21,7 +56,7 @@ Run `npm run breeds:index` after changing the rigs or shape measurements. `npm r
 | Dogs | 57/60 | 53/60 | 60/60 |
 | Cats | 54/60 | 48/60 | 59/60 |
 
-These are variations of the same meshes used to build the index. **Real-photo accuracy and correction rates remain unmeasured.** For the [pilot](PLAN.md#verification-and-performance), record acceptable designs before viewing results for at least 20 new dogs and 20 new cats. For each species report top-three hits divided by all supported cases, abstentions, and the fraction of automatic previews where the user changed the suggested design. Record shape and paint edits separately. No confidence threshold is calibrated.
+These are variations of the same meshes used to build the index. **Population-level accuracy and correction rates remain unmeasured.** The original matcher placed a real Shih Tzu portrait 29th of 60 dogs. With a second head projection for loose hair, Shih Tzu ranked first for the full photo and two tighter crops in Chromium, WebKit and Firefox. This was a tuning example. Each browser also saved and reopened the resulting pet wearing a custom bell collar and dress from synthetic images. Keep manual selection available. For the [pilot](PLAN.md#verification-and-performance), record acceptable designs before viewing results for at least 20 new dogs and 20 new cats. For each species report top-three hits divided by all supported cases, abstentions, and the fraction of automatic previews where the user changed the suggested design. Record shape and paint edits separately. No confidence threshold is calibrated.
 
 ### M4 verification
 
@@ -38,13 +73,13 @@ Go to **My pets → New pet → Looks**, choose Dog or Cat, and tap **Choose bre
 
 ## Expanded offline wardrobe
 
-Open **Accessories** or **Try on** and use the arrows next to **Adjust fit**. The first page of each category keeps **None** and the three original pieces. Tap a selected piece to remove it. The 124 choices include 27 hats, 19 glasses, 39 collars and other neck accessories, and 39 outfits. [View the 112 new models](assets/wardrobe/designs.png). [Creating items from photos](PLAN.md#m5-photograph-and-fit-an-item) is planned for M5.
+Open **Accessories** or **Try on** and use the arrows next to **Adjust fit**. The first page starts with **None**, followed by personal items when present, then the original pieces. Tap a selected piece to remove it. The 124 choices include 27 hats, 19 glasses, 39 collars and other neck accessories, and 39 outfits. [View the 112 new models](assets/wardrobe/designs.png). See [Accessories from photos](#accessories-from-photos) to make your own versions.
 
 | Buckle collar | Bow dress | Harness on a Maine Coon |
 | --- | --- | --- |
 | <img src="docs/wardrobe-collars.png" width="220" alt="Mochi wearing the buckle collar"> | <img src="docs/wardrobe-dress.png" width="220" alt="Side view of the bow dress during Walk"> | <img src="docs/wardrobe-harness.png" width="220" alt="Fitted harness and ribbon on a cat"> |
 
-These are local Chrome screenshots at phone dimensions. The browser check selected and saved all 112 additions, adjusted a dress, reloaded a four-piece look, cleared it and reviewed four breed presets. Both Expo native exports included the 12 rigs and preview sheet. Physical iOS and Android performance, visual fit across every breed and native interaction remain unverified. Earlier APK and simulator files predate this wardrobe.
+These are local Chrome screenshots at phone dimensions. The browser check selected and saved all 112 additions, adjusted a dress, reloaded a four-piece look, cleared it and reviewed four breed presets. Both Expo native exports included the 12 rigs and preview sheet. Physical iOS and Android performance, visual fit across every breed and native interaction remain unverified.
 
 The app builds only the chosen [Three.js designs](src/wearables/index.ts) and releases replaced meshes and materials. Each addition uses a single vertex-colored mesh with 300–3,136 triangles. The largest combination of four new items adds 9,216 triangles. Outfits follow the back anchor with shape-specific clearance. Adjustments can still cause clipping. Standalone exports use the compact dog attachment coordinates and include the anchor name in GLB extras.
 
@@ -134,11 +169,11 @@ The iOS simulator ran below 30 FPS. Software renderers use a smaller 3D surface 
 
 The local APK targets ARM64 phones and declares Android API 24 as its minimum. It is a release-mode build using the generated development signing key for device testing. Its signature verified and its manifest omits Android's internet permission. Transfer the APK over USB and open it on the phone, or use USB debugging with an authorized computer.
 
-The APK is a local build artifact. For a fresh checkout, follow the build steps below. If you already have `build/FurBihis-M4-arm64.apk`, run these commands from the project root on macOS to install it without launching it. Replace SERIAL with the physical device ID shown by the first command.
+The APK is a local build artifact. For a fresh checkout, follow the build steps below. If you already have `build/FurBihis-M5-arm64.apk`, run these commands from the project root on macOS to install it without launching it. Replace SERIAL with the physical device ID shown by the first command.
 
 ```sh
 "$HOME/Library/Android/sdk/platform-tools/adb" devices
-"$HOME/Library/Android/sdk/platform-tools/adb" -s SERIAL install -r build/FurBihis-M4-arm64.apk
+"$HOME/Library/Android/sdk/platform-tools/adb" -s SERIAL install -r build/FurBihis-M5-arm64.apk
 ```
 
 To rebuild, use JDK 17 and the Android SDK. The paths below match this Mac. For a fresh checkout run `npm ci` first.
@@ -175,6 +210,7 @@ npx playwright install
 npm run typecheck
 npm run test:breeds
 npm run test:wardrobe
+npm run test:items
 npx playwright test
 ```
 

@@ -141,7 +141,10 @@ export const catalog = {
   Collars: [...embedded.Collars, ...designs.Collars],
   Outfits: [...embedded.Outfits, ...designs.Outfits],
 } as const;
-export type Outfit = { [K in Category]?: (typeof catalog)[K][number] };
+export type PhotoId = `item-${string}`;
+export type Outfit = {
+  [K in Category]?: (typeof catalog)[K][number] | PhotoId;
+};
 export type Item = (typeof catalog)[Category][number];
 
 export const anchors = {

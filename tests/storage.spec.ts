@@ -1,3 +1,4 @@
+import { newItem } from '../src/items';
 import { faceted } from '../src/design';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test } from '@playwright/test';
@@ -6,6 +7,7 @@ import {
   newPet,
   keep,
   remove,
+  removeItem,
   parseLibrary,
   coatFile,
   fitKey,
@@ -152,4 +154,85 @@ test('v2 recipe survives repair, rollback and cleanup alongside an M2 pet', () =
   ).toThrow();
   store.save(initial);
   expect([...disk.keys()]).toEqual([coatFile(initial.pets[0])]);
+});
+
+test('older snapshots upgrade on a successful write and never lose their original fits', () => {
+  const { meta, initial, start } = setupStore();
+  const pet = initial.pets[0];
+  pet.fits[fitKey(pet, 'Hats')] = { ...baseFit, y: 4 };
+  const legacy = JSON.stringify({ version: 1, active: pet.id, pets: [pet] });
+  meta.write(legacy);
+  expect(start().open().lib).toEqual(initial);
+  const broken = libraryStore({
+    ...meta,
+    write: () => {
+      throw new Error('disk full');
+    },
+  });
+  expect(() => broken.save(broken.open().lib)).toThrow(/storage/);
+  expect(meta.read()).toBe(legacy);
+  start().save(initial);
+  expect(JSON.parse(meta.read()!)).toEqual({ ...initial, version: 2, items: [] });
+});
+
+test('instance IDs keep every pet and template fit independent and shared removal is selective', () => {
+  const { initial, cat, store, start } = setupStore();
+  const a = newItem('item-a', 'Collars', 'HeartTag');
+  const b = newItem('item-b', 'Collars', 'HeartTag');
+  const pets = [initial.pets[0], cat].map((pet, i) => {
+    const next = { ...pet, outfit: { ...pet.outfit, Collars: a.id } };
+    const other = { ...next, outfit: { Collars: b.id } };
+    return {
+      ...next,
+      fits: {
+        [fitKey(next, 'Collars')]: { ...baseFit, y: 6 * i },
+        [fitKey({ ...next, shape: 'Tall' }, 'Collars')]: { ...baseFit, x: 4 },
+        [fitKey(other, 'Collars')]: { ...baseFit, y: 8 * i },
+        [fitKey(next, 'Hats')]: baseFit,
+      },
+    };
+  });
+  const lib = { ...initial, items: [a, b], pets };
+  store.save(lib);
+  const reopened = start().open().lib;
+  expect(reopened).toEqual(lib);
+  const removed = removeItem(reopened, a);
+  expect(removed.items).toEqual([b]);
+  for (const [i, p] of removed.pets.entries()) {
+    expect(p.outfit).toEqual({ Hats: 'Hat' });
+    expect(Object.keys(p.fits)).toHaveLength(2);
+    expect(p.fits[fitKey({ ...p, outfit: { Collars: b.id } }, 'Collars')].y).toBe(8 * i);
+  }
+  store.save(removed);
+  expect(start().open().lib).toEqual(removed);
+  expect(reopened).toEqual(lib);
+});
+
+test('rejects a damaged or incompatible item before it can replace good data', () => {
+  const { initial } = setupStore();
+  const item = newItem('item-custom', 'Outfits', 'BowDress');
+  const pet = { ...initial.pets[0], outfit: { Outfits: item.id } };
+  const good = { ...initial, items: [item], pets: [pet] };
+  expect(parseLibrary(JSON.stringify(good))).toEqual(good);
+  for (const change of [
+    { revision: 2 },
+    { id: 'Hat' },
+    { name: ' ' },
+    { trim: -1 },
+    { bow: 3 },
+    { width: 131 },
+    { length: 0 },
+    { pleats: 6.5 },
+    { base: 'Hoodie' },
+    { category: 'Hats' },
+    { colors: ['000000', 'FFF', '000000'] },
+    { pattern: 'Logo' },
+    { category: 'Collars', base: 'Buckle' },
+  ]) {
+    expect(() =>
+      parseLibrary(JSON.stringify({ ...good, items: [{ ...item, ...change }] })),
+    ).toThrow();
+  }
+  for (const items of [[], [item, item], null])
+    expect(() => parseLibrary(JSON.stringify({ ...good, items }))).toThrow();
 });

@@ -12,7 +12,13 @@ export function shapedGeometry(
   source: BufferGeometry,
   targets: Record<string, number>,
   form: Form,
-  profile?: { breed: Breed; bones: string[]; shape: Pet['shape']; covered?: boolean },
+  profile?: {
+    breed: Breed;
+    bones: string[];
+    shape: Pet['shape'];
+    covered?: boolean;
+    looseHair?: boolean;
+  },
 ) {
   const result = source.clone();
   result.morphAttributes = {};
@@ -37,6 +43,7 @@ export function shapedGeometry(
       profile.shape,
       form,
       profile.covered,
+      profile.looseHair,
     );
   result.computeVertexNormals();
   result.computeBoundingSphere();
@@ -63,7 +70,11 @@ export function anchorShape(slot: Category, form?: Form, breed?: Breed, shape = 
         forward: sz * (frame.reach - 0.7 + (eyes ? 0.84 : 0.005) * (frame.skull - 1)),
       };
     }
-    if (slot === 'Collars')
+    if (slot === 'Collars') {
+      // A compact, fringed jaw meets the chest. Wrap the band around the
+      // wider neck base and keep the clasp just outside the breastbone.
+      if (breed.fur === 'topknot' && shape === 'Compact')
+        return { x: width * 0.94, y: 0.9, z: 0.9, up: 0.12, forward: 0.08 * sz };
       return {
         x: width * (breed.species === 'Cat' ? 0.76 : 0.85),
         y: 0.9,
@@ -71,6 +82,7 @@ export function anchorShape(slot: Category, form?: Form, breed?: Breed, shape = 
         up: 0.52,
         forward: 0.12 * sz,
       };
+    }
     return {
       x: width * frame.girth,
       y: frame.depth,

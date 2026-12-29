@@ -42,6 +42,13 @@ async function indexBreeds() {
         return outline(region, rect, 1, view);
       });
     }
+    if (breed.fur === 'topknot') {
+      const loose = await build(breed, breed.shape, {}, true);
+      const { region, rect, single } = inspect({ frame: project(loose, 'Face') });
+      if (!single) throw new Error('Invalid loose hair projection for ' + breed.id);
+      views.Face.push({ ...outline(region, rect, 1, 'Face'), looseHair: true });
+      loose.geometry.dispose();
+    }
     index[breed.id] = views;
     model.geometry.dispose();
   }

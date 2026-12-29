@@ -1,10 +1,11 @@
 import { textureKey, validDesign, type Design } from './design';
 import { breedById } from './breeds/catalog';
+import { validItem, type PhotoItem } from './items';
 import { catalog, categories, type Outfit, type Category } from './wardrobe';
 
 export const species = ['Dog', 'Cat'] as const;
 export const shapes = ['Compact', 'Standard', 'Tall'] as const;
-export const patterns = ['Classic', 'Solid', 'Spots', 'Tabby'] as const;
+export const patterns = ['Classic', 'Solid', 'Spots', 'Tabby', 'Mask'] as const;
 export const colors = {
   Honey: 'F09540',
   Toffee: 'B46943',
@@ -55,12 +56,12 @@ export const newPet = (id: string): Pet => ({
   fits: {},
 });
 
-export type Library = { version: 1; pets: Pet[]; active: string | null };
+export type Library = { version: 2; items: PhotoItem[]; pets: Pet[]; active: string | null };
 export function firstLibrary(): Library {
   const mochi = newPet('mochi');
   mochi.name = 'Mochi';
   mochi.outfit.Hats = 'Hat';
-  return { version: 1, pets: [mochi], active: mochi.id };
+  return { version: 2, items: [], pets: [mochi], active: mochi.id };
 }
 export function keep(lib: Library, pet: Pet): Library {
   const pets = lib.pets.some((p) => p.id === pet.id)
@@ -83,11 +84,40 @@ export function withSpecies(pet: Pet, species: Pet['species']): Pet {
   };
 }
 
+export function saveItem(lib: Library, item: PhotoItem, pet: Pet): Library {
+  if (!validItem(item)) throw new Error('Invalid item');
+  return {
+    ...keep(lib, pet),
+    items: [item, ...lib.items.filter((i) => i.id !== item.id)],
+  };
+}
+
+export function removeItem(lib: Library, { id, category }: PhotoItem): Library {
+  return {
+    ...lib,
+    items: lib.items.filter((item) => item.id !== id),
+    pets: lib.pets.map((p) => {
+      const outfit = { ...p.outfit };
+      if (outfit[category] === id) delete outfit[category];
+      const fits = Object.fromEntries(
+        Object.entries(p.fits).filter(([key]) => !key.endsWith('/' + id)),
+      );
+      return { ...p, outfit, fits };
+    }),
+  };
+}
+
 // Reject unreadable snapshots before saving or pruning any files.
 export function parseLibrary(raw: string): Library {
-  const lib: Library = JSON.parse(raw);
+  const data = JSON.parse(raw);
+  // Upgrade in memory. The next successful single-row write publishes the whole migration.
+  const lib: Library =
+    data?.version === 1 && data.items === undefined ? { ...data, version: 2, items: [] } : data;
   if (
-    lib.version !== 1 ||
+    lib?.version !== 2 ||
+    !Array.isArray(lib.items) ||
+    !lib.items.every(validItem) ||
+    new Set(lib.items.map((i) => i.id)).size !== lib.items.length ||
     !Array.isArray(lib.pets) ||
     (lib.pets.length ? !lib.pets.some((p) => p.id === lib.active) : lib.active !== null) ||
     new Set(lib.pets.map((p) => p.id)).size !== lib.pets.length ||
@@ -105,7 +135,10 @@ export function parseLibrary(raw: string): Library {
         Object.hasOwn(colors, p.base) &&
         Object.hasOwn(colors, p.accent) &&
         categories.every(
-          (c) => p.outfit[c] === undefined || catalog[c].some((item) => item === p.outfit[c]),
+          (c) =>
+            p.outfit[c] === undefined ||
+            catalog[c].some((item) => item === p.outfit[c]) ||
+            lib.items.some((item) => item.category === c && item.id === p.outfit[c]),
         ) &&
         Object.values(p.fits).every((f) =>
           Object.keys(baseFit).every((k) => Number.isFinite(f[k as keyof Fit])),

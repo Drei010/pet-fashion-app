@@ -29,6 +29,25 @@ const body = (patch: boolean) =>
       : white,
   );
 
+test('a face mask requires paired markings and respects manual swatches', () => {
+  const shot = (paired: boolean) => ({
+    faceOnly: true,
+    frame: frame((x, y) =>
+      (x - 32) ** 2 + (y - 32) ** 2 > 28 ** 2
+        ? white
+        : y >= 21 && y <= 35 && (x < 27 || (paired && x > 37))
+          ? dark
+          : tan,
+    ),
+  });
+  const pet = newPet('mask');
+  expect(suggest({ Front: shot(false) }, pet).pattern).toBe('Solid');
+  const manual = suggest({ Front: { ...shot(true), coat: 'FEFEFE', marks: '231800' } }, pet);
+  expect(manual.pattern).toBe('Mask');
+  expect(manual.design.paint).toMatchObject({ coat: 'FEFEFE', marks: '231800', patches: [] });
+  expect(validDesign({ ...manual.design, looseHair: 'yes' as never })).toBe(false);
+});
+
 test('local quality checks, crop recovery and sharp frame ranking without a classifier', () => {
   const empty = frame(() => 0x999999),
     night = frame(() => 0x050505);

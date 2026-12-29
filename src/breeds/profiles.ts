@@ -3,6 +3,16 @@ import type { Breed } from './catalog';
 // Ear cross sections in the right half of the bind pose. Dropped ears are
 // traced upwards from the free end. The other side is mirrored in the builder.
 type Section = [x: number, y: number, z: number, halfWidth: number, depth: number];
+// The hair hangs against the cheeks when the crown is brushed down.
+export const looseEars: Section[] = [
+  [0.77, 0.83, 0.87, 0, 0],
+  [0.81, 0.99, 0.91, 0.19, 0.26],
+  [0.81, 1.34, 0.91, 0.26, 0.4],
+  [0.78, 1.71, 0.8, 0.23, 0.42],
+  [0.64, 2.12, 0.7, 0.22, 0.34],
+  [0.56, 2.35, 0.62, 0.14, 0.2],
+  [0.46, 2.43, 0.62, 0, 0],
+];
 export const ears: Record<Breed['ears'], Section[]> = {
   bat: [
     [0.55, 1.92, 0.61, 0, 0],

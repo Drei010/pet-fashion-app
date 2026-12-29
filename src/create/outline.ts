@@ -9,6 +9,7 @@ export type Outline = {
   leg?: number;
   ear?: number;
   muzzle?: number;
+  looseHair?: boolean;
 };
 
 // Use the same 64 x 64 grid and quantized outer edges for photos and rig projections.

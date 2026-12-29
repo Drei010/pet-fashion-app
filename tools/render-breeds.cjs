@@ -36,11 +36,19 @@ const key = new Vector3(-4, 6, 4).normalize(),
   rim = new Vector3(2, 4, -4).normalize();
 
 // The offline photo index uses the same projection with just the alpha channel.
-function rasterize({ geometry, texture, bones }, cameraView, size, headOnly = false) {
+function rasterize(
+  { geometry, texture, bones },
+  cameraView,
+  size,
+  headOnly = false,
+  piece = wardrobe,
+  minZ = -Infinity,
+) {
   const tint = new Color();
   const { position, uv, skinIndex } = geometry.attributes;
   const bounds = new Box3();
   const projected = Array.from({ length: position.count }, (_, i) => {
+    if (position.getZ(i) < minZ) return;
     if (headOnly && !['Head', 'EarL', 'EarR'].includes(bones[skinIndex.getX(i)])) return;
     const p = new Vector3().fromBufferAttribute(position, i).applyMatrix4(cameraView);
     bounds.expandByPoint(p);
@@ -69,9 +77,9 @@ function rasterize({ geometry, texture, bones }, cameraView, size, headOnly = fa
     if (!a || !b || !c) continue;
     normal.crossVectors(normal.subVectors(b, a), edge.subVectors(c, a));
     const area = normal.z;
-    if ((wardrobe ? Math.abs(area) : area) < 0.0001) continue;
+    if ((piece ? Math.abs(area) : area) < 0.0001) continue;
     if (area < 0) normal.negate();
-    if (wardrobe) tint.fromBufferAttribute(geometry.attributes.color, i).convertLinearToSRGB();
+    if (piece) tint.fromBufferAttribute(geometry.attributes.color, i).convertLinearToSRGB();
     normal.normalize().applyMatrix4(inverse);
     const gain = Math.sqrt(
       0.68 + 0.56 * Math.max(0, normal.dot(key)) + 0.57 * Math.max(0, normal.dot(rim)),
@@ -90,10 +98,10 @@ function rasterize({ geometry, texture, bones }, cameraView, size, headOnly = fa
           at = (size - 1 - y) * size + x;
         if (z <= depth[at]) continue;
         depth[at] = z;
-        if (!texture && !wardrobe) {
+        if (!texture && !piece) {
           colors[at * 4 + 3] = 255;
           continue;
-        } else if (wardrobe) {
+        } else if (piece) {
           colors[at * 4] = tint.r * 255 * gain;
           colors[at * 4 + 1] = tint.g * 255 * gain;
           colors[at * 4 + 2] = tint.b * 255 * gain;

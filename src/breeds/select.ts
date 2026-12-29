@@ -16,11 +16,14 @@ export function findBreeds(species: Pet['species'], query: string) {
 
 export function keepCoatByDefault(pet: Pet) {
   const paint = pet.design?.paint;
-  // Photo analysis uses Solid with sampled colors. A detached breed can
+  // Photo analysis uses Solid or Mask with sampled colors. A detached breed can
   // still have custom hex swatches, even when the user has switched species.
   return !!(
     paint &&
-    (paint.patches.length || paint.chest || paint.tip || (pet.pattern === 'Solid' && paint.coat))
+    (paint.patches.length ||
+      paint.chest ||
+      paint.tip ||
+      (['Solid', 'Mask'].includes(pet.pattern) && paint.coat))
   );
 }
 
@@ -28,7 +31,7 @@ export function keepCoatByDefault(pet: Pet) {
 // or toggling Keep coat cannot erase edits on the original draft.
 export function tryBreed(
   pet: Pet,
-  breed: Breed | undefined,
+  breed: (Breed & { looseHair?: boolean }) | undefined,
   keepCoat: boolean,
   keepShape = false,
 ): Pet {
@@ -39,7 +42,8 @@ export function tryBreed(
   const design = pet.design ?? faceted();
   const preview = {
     ...pet,
-    design,
+    design:
+      breed.looseHair && design.looseHair === undefined ? { ...design, looseHair: true } : design,
     breed: breed.id,
     species: breed.species,
     shape: keepShape ? pet.shape : breed.shape,

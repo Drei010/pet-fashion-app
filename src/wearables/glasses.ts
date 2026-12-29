@@ -34,12 +34,21 @@ const frames = {
 } as const;
 
 export function glasses(m: MeshBuilder, id: (typeof designs.Glasses)[number]) {
-  const [w, h, r, n, color, tinted] = frames[id];
+  const {
+    item,
+    palette: [main, accent, detail],
+  } = m;
+  const [width, height, rim, n, base, tinted] = frames[id];
+  const color = main ?? base;
+  const r = rim * (item ? 0.75 + item.trim * 0.25 : 1);
+  const w = width * (item ? 1 + (item.width - 100) / 180 : 1);
+  const h = height * ((item?.length ?? 100) / 100);
+  const center = item ? Math.max(0.403, w + r + 0.018) : 0.403;
   const goggles = ['Goggles', 'Sport', 'Ski', 'Shield'].includes(id);
   const squared = ['Square', 'Readers', 'Sport', 'Shield', 'Ski'].includes(id);
   const power = (x: number) => (squared ? Math.sign(x) * Math.abs(x) ** 0.48 : x);
   for (const s of [-1, 1]) {
-    const x = s * 0.403;
+    const x = s * center;
     const point = (a: number, scale: number, z: number): [number, number, number] => {
       const stretch =
         id === 'Stars' ? 0.84 + 0.22 * cos(5 * a) : id === 'Flowers' ? 1 + 0.119 * cos(8 * a) : 1;
@@ -63,19 +72,46 @@ export function glasses(m: MeshBuilder, id: (typeof designs.Glasses)[number]) {
       ),
     );
     if (tinted) {
-      m.surface(goggles ? 0x315189 : 0x383450, 3, n, (j, a) =>
+      m.surface(detail ?? (goggles ? 0x315189 : 0x383450), 3, n, (j, a) =>
         point(a, [0, 1, 0][j], [0.014, 0, -0.048][j]),
       );
-      m.ball(0x80c9fc, x - 0.06, 0.041, 0.063, 0.026, h * 0.36, 0.009, -0.39);
-      m.ball(ivory, x + 0.002, 0.08, 0.063, 0.013, 0.034, 0.009, -0.39);
+      m.ball(accent ?? 0x80c9fc, x - 0.06, 0.041, 0.063, 0.026, h * 0.36, 0.009, -0.39);
+      m.ball(accent ?? ivory, x + 0.002, 0.08, 0.063, 0.013, 0.034, 0.009, -0.39);
     }
     const thickness = goggles ? 0.067 : 0.03;
-    m.bar(color, [s * 0.637, 0.017, 0.009], [s * 0.829, 0.029, -0.167], thickness);
+    // Keep both hinges and the bridge on the adjusted rim, even for a flared cat eye.
+    const hinge = point(Math.PI / 2, 1, 0);
+    if (item) {
+      m.bar(color, hinge, [s * 0.829, 0.029, -0.167], thickness);
+      m.ball(detail, hinge[0], hinge[1], hinge[2] + r, 0.032);
+      const bridge = point(-Math.PI / 2, 1, 0);
+      m.bar(accent, bridge, [0, 0.018, 0.025], goggles ? 0.075 : 0.032);
+      if (item.pattern === 'Stripes')
+        for (let i = 0; i < 4; i++)
+          m.bar(
+            accent,
+            [s * (0.838 + i * 0.022), 0.023 - i * 0.014, -0.23 - i * 0.145],
+            [s * (0.847 + i * 0.022), 0.017 - i * 0.014, -0.29 - i * 0.145],
+            thickness + 0.005,
+          );
+      if (item.pattern === 'Dots')
+        for (let i = -2; i <= 2; i++)
+          m.ball(
+            accent,
+            ...point(i * 0.41, 1, r * (goggles ? 1.35 : 0.88)),
+            r * 0.52,
+            undefined,
+            undefined,
+            0,
+            6,
+          );
+    } else m.bar(color, [s * 0.637, 0.017, 0.009], [s * 0.829, 0.029, -0.167], thickness);
     m.bar(color, [s * 0.829, 0.029, -0.167], [s * 0.924, -0.031, -0.803], thickness);
-    m.ball(goggles ? ivory : gold, s * 0.674, 0.036, 0.044, 0.032);
+    if (!item) m.ball(goggles ? ivory : gold, s * 0.674, 0.036, 0.044, 0.032);
   }
-  m.bar(color, [-0.167, 0.018, 0.025], [0.167, 0.018, 0.025], goggles ? 0.075 : 0.032);
+  if (!item) m.bar(color, [-0.167, 0.018, 0.025], [0.167, 0.018, 0.025], goggles ? 0.075 : 0.032);
+  const lift = (item?.length ?? 100) / 100;
   if (id === 'Aviator' || id === 'Pilot')
-    m.bar(color, [-0.266, 0.18, 0.025], [0.266, 0.18, 0.025], 0.02);
-  if (id === 'Shield' || id === 'Ski') m.box(color, 0, 0.195, 0.067, 0.64, 0.068, 0.115);
+    m.bar(color, [-0.266, 0.18 * lift, 0.025], [0.266, 0.18 * lift, 0.025], 0.02);
+  if (id === 'Shield' || id === 'Ski') m.box(color, 0, 0.195 * lift, 0.067, 0.64, 0.068, 0.115);
 }

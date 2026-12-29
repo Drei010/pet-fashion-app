@@ -27,13 +27,24 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, Meadow } from './src/Artwork';
+import { ItemEditor } from './src/ItemEditor';
+import type { PhotoItem } from './src/items';
 import { Accessories } from './src/Accessories';
 import { randomUUID } from 'expo-crypto';
 import { PetList, Editor } from './src/PetEditor';
 import { faceted } from './src/design';
-import { keep, remove, newPet, template, type Pet as Profile, type Library } from './src/pets';
+import {
+  keep,
+  removeItem,
+  saveItem,
+  remove,
+  newPet,
+  template,
+  type Pet as Profile,
+  type Library,
+} from './src/pets';
 import { storage } from './src/storage';
-import type { Category } from './src/wardrobe';
+import type { Category, DesignId } from './src/wardrobe';
 import { Viewer, clearModel, isSoftwareRenderer, type Clip } from './src/scene/Viewer';
 import { FrameMeter, type Run } from './src/scene/metrics';
 import { useOrbit } from './src/scene/useOrbit';
@@ -94,8 +105,17 @@ function Home() {
   const [loaded, setLoaded] = useState(openLibrary);
   const [list, setList] = useState(false);
   const [draft, setDraft] = useState<Profile | null>(null);
+  const [editing, setEditing] = useState<{
+    item: PhotoItem;
+    pet: Profile;
+    suggestions: DesignId[];
+  }>();
   const lib = loaded?.lib;
-  const pet = draft ?? lib?.pets.find((p) => p.id === lib.active);
+  const pet = editing?.pet ?? draft ?? lib?.pets.find((p) => p.id === lib.active);
+  const items = useMemo(() => {
+    const saved = lib?.items ?? [];
+    return editing ? [editing.item, ...saved.filter((i) => i.id !== editing.item.id)] : saved;
+  }, [lib, editing?.item]);
   const changeLibrary = (next: Library) => {
     try {
       const warning = storage.save(next);
@@ -343,6 +363,7 @@ function Home() {
                 <Pet
                   active={active}
                   pet={pet}
+                  items={items}
                   mode={mode}
                   onPlayed={played}
                   onFrame={frame}
@@ -414,7 +435,7 @@ function Home() {
           </Animated.View>
         )}
       </View>
-      {loaded?.warning ? (
+      {loaded?.warning && !editing ? (
         <View style={[s.row, { padding: 12, backgroundColor: '#fff1d2', gap: 8 }]}>
           <Text accessibilityRole="alert" style={[s.small, { flex: 1 }]}>
             {loaded.warning}
@@ -444,6 +465,7 @@ function Home() {
           <Editor
             key={draft.id}
             pet={draft}
+            items={items}
             existing={lib.pets.some((p) => p.id === draft.id)}
             change={setDraft}
             motions={actions(true)}
@@ -530,16 +552,47 @@ function Home() {
           ]}
         >
           <Animated.View style={motion.contents}>
-            <Accessories
-              category={category}
-              onCategory={showCategory}
-              pet={pet}
-              onChange={(outfit) => changeLibrary(keep(lib, { ...pet, outfit }))}
-              onFit={(key, fit) =>
-                changeLibrary(keep(lib, { ...pet, fits: { ...pet.fits, [key]: fit } }))
-              }
-              compact={compact || width < 360}
-            />
+            {editing ? (
+              <ItemEditor
+                item={editing.item}
+                suggestions={editing.suggestions}
+                pet={pet}
+                compact={compact || width < 360}
+                wearers={
+                  lib.pets.filter((p) => p.outfit[editing.item.category] === editing.item.id).length
+                }
+                warning={loaded?.warning}
+                change={(item, pet) => setEditing({ ...editing, item, pet })}
+                cancel={() => setEditing(undefined)}
+                save={() => {
+                  const item = { ...editing.item, name: editing.item.name.trim() };
+                  if (changeLibrary(saveItem(lib, item, pet))) setEditing(undefined);
+                }}
+                erase={() => {
+                  if (changeLibrary(removeItem(lib, editing.item))) setEditing(undefined);
+                }}
+              />
+            ) : (
+              <Accessories
+                items={items}
+                onEdit={(item, suggestions = []) => {
+                  showCategory(item.category);
+                  setEditing({
+                    item,
+                    suggestions,
+                    pet: { ...pet, outfit: { ...pet.outfit, [item.category]: item.id } },
+                  });
+                }}
+                category={category}
+                onCategory={showCategory}
+                pet={pet}
+                onChange={(outfit) => changeLibrary(keep(lib, { ...pet, outfit }))}
+                onFit={(key, fit) =>
+                  changeLibrary(keep(lib, { ...pet, fits: { ...pet.fits, [key]: fit } }))
+                }
+                compact={compact || width < 360}
+              />
+            )}
             {actions(true)}
           </Animated.View>
         </Animated.View>

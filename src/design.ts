@@ -20,7 +20,7 @@ export type Markings = {
   tip?: string;
   patches: Patch[];
 };
-export type Design = { revision: 2; form: Form; paint: Markings };
+export type Design = { revision: 2; form: Form; paint: Markings; looseHair?: boolean };
 export const faceted = (): Design => ({
   revision: 2,
   form: { head: 0, ears: 0, muzzle: 0, width: 0, length: 0, legs: 0, tail: 0 },
@@ -31,6 +31,7 @@ const between = (v: number, lo: number, hi: number) => Number.isFinite(v) && v >
 export function validDesign(d: Design) {
   return (
     d.revision === 2 &&
+    (d.looseHair === undefined || typeof d.looseHair === 'boolean') &&
     Object.keys(dimensions).every((k) => between(d.form[k as Dimension], -1, 1)) &&
     [d.paint.coat, d.paint.marks, d.paint.chest, d.paint.tip].every(
       (c) => c === undefined || hex(c),

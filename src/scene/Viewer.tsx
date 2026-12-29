@@ -18,6 +18,7 @@ import { Canvas, loader, model, useFrame, useLoader } from './fiber';
 import { template, type Pet, type Template } from '../pets';
 import { width, height } from '../coat';
 import { storage } from '../storage';
+import type { PhotoItem } from '../items';
 import { wardrobeFor } from '../wearables';
 
 export const initialView = { yaw: 0.58, elevation: 0.18, zoom: 1 };
@@ -28,6 +29,7 @@ type Props = {
   view: typeof initialView;
   mode: Clip;
   pet: Pet;
+  items: PhotoItem[];
   active: boolean;
   onPlayed: () => void;
   onReady: (gpu: string) => void;
@@ -49,10 +51,11 @@ function shadowMap() {
   return map;
 }
 
-function Model({ view, mode, pet, onPlayed, onReady, onFrame }: Props) {
+function Model({ view, mode, pet, items, onPlayed, onReady, onFrame }: Props) {
   const { outfit, base, accent, pattern, design } = pet;
   const breed = breedById(pet.breed);
   const covered = breed?.fur === 'topknot' && !!outfit.Hats;
+  const looseHair = breed?.fur === 'topknot' && design?.looseHair;
   const { scene, animations: clips } = useLoader(loader, model(template(pet)));
   // Blender samples even unkeyed bones. Leave fit transforms under user control.
   const animations = useMemo(
@@ -84,6 +87,7 @@ function Model({ view, mode, pet, onPlayed, onReady, onFrame }: Props) {
         breed,
         shape: pet.shape,
         covered,
+        looseHair,
         bones: coat.skeleton.bones.map((b) => b.name),
       },
     );
@@ -92,7 +96,7 @@ function Model({ view, mode, pet, onPlayed, onReady, onFrame }: Props) {
       coat.geometry = original;
       adjusted.dispose();
     };
-  }, [coat, design?.form, breed, pet.shape, covered]);
+  }, [coat, design?.form, breed, pet.shape, covered, looseHair]);
   useLayoutEffect(() => {
     const original = coat.material as MeshStandardMaterial;
     // The other meshes share the atlas, so only replace the coat material.
@@ -120,8 +124,8 @@ function Model({ view, mode, pet, onPlayed, onReady, onFrame }: Props) {
 
   // Apply the selection before the first frame of the bundled scene.
   useLayoutEffect(() => {
-    wardrobe.equip(pet);
-  }, [scene, wardrobe, pet]);
+    wardrobe.equip(pet, items);
+  }, [scene, wardrobe, pet, items]);
   useEffect(() => {
     const action = mixer.clipAction(animations.find((clip) => clip.name === mode)!);
     if (mode === 'Play') {
