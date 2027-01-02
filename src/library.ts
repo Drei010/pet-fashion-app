@@ -1,5 +1,5 @@
 import { paint, width, height } from './coat';
-import { coatFile, firstLibrary, parseLibrary, type Coat, type Library } from './pets';
+import { checkLibrary, coatFile, firstLibrary, parseLibrary, type Coat, type Library } from './pets';
 
 export const setup =
   'CREATE TABLE IF NOT EXISTS library (id INTEGER PRIMARY KEY CHECK(id=1), snapshot TEXT NOT NULL)';
@@ -43,7 +43,13 @@ export function libraryStore(db: Metadata, files?: Files) {
           const name = coatFile(pet);
           if (verified.has(name)) continue;
           const bytes = paint(pet);
-          if (!matches(files.read(name), bytes)) {
+          let cached = null;
+          try {
+            cached = files.read(name);
+          } catch {
+            // An unreadable derived file can be replaced from its recipe.
+          }
+          if (!matches(cached, bytes)) {
             if (files.free() < bytes.length + 65536) throw new Error(lowSpace);
             const temp = name + '.tmp';
             files.write(temp, bytes);
@@ -54,6 +60,16 @@ export function libraryStore(db: Metadata, files?: Files) {
         }
       if (writeSnapshot) db.write(JSON.stringify(lib));
     } catch {
+      // Recover space for retry even if moving a coat succeeded but publishing failed.
+      if (files && writeSnapshot) {
+        verified.clear();
+        try {
+          const raw = db.read();
+          if (raw !== null) prune(new Set(parseLibrary(raw).pets.map(coatFile)));
+        } catch {
+          // Leave files alone if we cannot determine the committed references.
+        }
+      }
       throw new Error(lowSpace);
     }
     try {
@@ -94,5 +110,9 @@ export function libraryStore(db: Metadata, files?: Files) {
     }
     return paint(coat);
   }
-  return { open, save: (lib: Library) => persist(lib, true), texture };
+  function save(lib: Library) {
+    checkLibrary(lib);
+    return persist(lib, true);
+  }
+  return { open, save, texture };
 }

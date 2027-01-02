@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Icon } from './Artwork';
+import { Privacy } from './Privacy';
 import { Accessories } from './Accessories';
 import type { Category } from './wardrobe';
 import { PhotoSetup, Choice } from './create/PhotoSetup';
@@ -124,6 +125,7 @@ export function PetList({
           </View>
         ))}
       </ScrollView>
+      <Privacy />
     </View>
   );
 }

@@ -1,4 +1,10 @@
-import { BufferGeometry, Float32BufferAttribute, Uint16BufferAttribute } from 'three';
+import {
+  BufferGeometry,
+  CatmullRomCurve3,
+  Float32BufferAttribute,
+  Uint16BufferAttribute,
+  Vector3,
+} from 'three';
 import type { Form } from '../design';
 import type { Pet } from '../pets';
 import type { Breed } from './catalog';
@@ -63,17 +69,19 @@ export function breedGeometry(
           z -= 0.14 * lower * Math.max(0, z - 0.68 * sz);
         }
       } else {
-        if ([3, 7, 8, 25].includes(tile)) {
-          y = 1.763 + dy + (y - 1.74 - dy) * 0.78;
-        } else if (tile === 6) {
-          x *= 0.8;
-          z -= 0.06 * sz;
+        const whisker = tile === 3 && y < 1.6 + dy;
+        if (!whisker && [3, 7, 8, 25].includes(tile)) {
+          const eye = Math.sign(x) * 0.403 * hx;
+          x = eye + (x - eye) * (tile === 25 ? 1.04 : 0.97);
+          y = 1.763 + dy + (y - 1.74 - dy) * (tile === 25 ? 0.98 : 0.92);
+          z -= 0.024 * sz;
         }
         // Stretch the lip, nose, whisker pads and highlights together. Flatten
         // the lower face behind short muzzles so the smile stays outside it.
-        const snout = [2, 5, 9, 10, 14].includes(tile);
+        const snout = whisker || [2, 5, 9, 10, 14].includes(tile);
         const depth = breed.muzzle - 1;
         if (snout) {
+          if (tile === 14) x *= 0.81;
           z += depth * Math.max(0, z - 1.27 * sz) * 0.95;
           x *= 1 - 0.18 * depth;
           if (tile === 2) tile = 12;
@@ -81,6 +89,12 @@ export function breedGeometry(
           const lower = Math.max(0, Math.min(1, (1.76 + dy - y) * 3.8));
           z += Math.min(0, depth) * Math.max(0, z - 1.08 * sz) * lower;
           x *= 1 - 0.17 * Math.max(0, depth) * lower;
+          // Sculpt the plush cheeks into the UV surface so markings follow
+          // the face without a separate unpainted sphere on either side.
+          if (breed.fur === 'plush') {
+            const cheek = Math.exp(-(((y - dy - 1.42) / 0.25) ** 2));
+            x *= 1 + 0.075 * cheek;
+          }
         }
       }
     } else if (bone === 'Body') {
@@ -104,8 +118,8 @@ export function breedGeometry(
     if (first !== -1) indices.push(first, map[original.getX(i + 1)], map[original.getX(i + 2)]);
   }
 
-  // Duplicate ring corners per face for the same flat normals as the GLB.
-  // Angle zero is +Z. Rows progress up the ear or away from the tail root.
+  // Keep the authored profiles and color boundaries. Sample each longitudinal
+  // curve between control rings and share corners for smooth vertex normals.
   function loft(
     bone: string,
     rows: number,
@@ -114,28 +128,43 @@ export function breedGeometry(
     color: (row: number, sector: number) => number,
     pawRows = 0,
   ) {
+    if (!rows) return;
     const joint = bones.indexOf(bone);
     const paw = pawRows ? bones.indexOf(bone + 'Paw') : joint;
-    let previous: Point[] = [];
-    for (let j = 0; j < rows; j++) {
-      const ring = Array.from({ length: segments }, (_, i) => surface(j, tilt(i, segments)));
-      if (j) {
-        for (let i = 0; i < segments; i++) {
-          const swatch = uvFor(color(j, i));
-          const next = (i + 1) % segments;
-          const quad = [previous[i], previous[next], ring[next], ring[i]];
-          const start = xyz.length / 3;
-          for (let k = 0; k < 4; k++) {
-            xyz.push(...quad[k]);
-            uvs.push(...swatch);
-            joints.push((k < 2 ? j - 1 : j) < pawRows ? paw : joint, 0, 0, 0);
-            weights.push(1, 0, 0, 0);
-          }
-          if (j > 1 || bone === 'Tail') indices.push(start, start + 1, start + 2);
-          if (j < rows - 1) indices.push(start, start + 2, start + 3);
-        }
+    const sides = segments * 2;
+    const steps = 3;
+    const last = (rows - 1) * steps;
+    const strips = Array.from({ length: sides }, (_, i) => {
+      const angle = tilt(i, sides);
+      const points = Array.from({ length: rows }, (_, j) => new Vector3(...surface(j, angle)));
+      return new CatmullRomCurve3(points).getPoints(last);
+    });
+    const vertices = new Map<number, number>();
+    function vertex(row: number, side: number, shade: number) {
+      // Collapse the two poles. The root of the tail is an open ring.
+      if (row === last || (row === 0 && bone !== 'Tail')) side = 0;
+      const key = (row * sides + side) * 32 + shade;
+      const existing = vertices.get(key);
+      if (existing !== undefined) return existing;
+      const id = xyz.length / 3;
+      vertices.set(key, id);
+      const { x, y, z } = strips[side][row];
+      xyz.push(x, y, z);
+      uvs.push(...uvFor(shade));
+      const blend = Math.max(0, Math.min(1, pawRows - row / steps));
+      joints.push(joint, paw, 0, 0);
+      weights.push(1 - blend, blend, 0, 0);
+      return id;
+    }
+    for (let j = 1; j <= last; j++) {
+      for (let i = 0; i < sides; i++) {
+        const shade = color(Math.ceil(j / steps), Math.floor(i / 2));
+        const next = (i + 1) % sides;
+        const a = vertex(j - 1, i, shade);
+        const c = vertex(j, next, shade);
+        if (j > 1 || bone === 'Tail') indices.push(a, vertex(j - 1, next, shade), c);
+        if (j < last) indices.push(a, c, vertex(j, i, shade));
       }
-      previous = ring;
     }
   }
 
@@ -252,7 +281,7 @@ export function breedGeometry(
           tuft(side * (0.66 + 0.15 * Math.sin(i)), 1.23 + i * 0.23, 0.95, 0.21, 0.22, 0.22, 0);
         break;
       case 'plush':
-        tuft(side * 0.64, 1.43, 1.04, 0.255, 0.24, 0.22, 0);
+        if (!cat) tuft(side * 0.64, 1.43, 1.04, 0.255, 0.24, 0.22, 0);
         break;
       case 'wave':
         for (let i = 0; i < 3; i++)

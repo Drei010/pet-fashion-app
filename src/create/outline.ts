@@ -7,6 +7,7 @@ export type Outline = {
   columns: number[];
   rows: number[];
   leg?: number;
+  fill?: number;
   ear?: number;
   muzzle?: number;
   looseHair?: boolean;
@@ -60,6 +61,9 @@ export function outline(
     result.muzzle = Math.round(100 * forehead);
   }
   if (!legsHidden) {
+    // Similar smooth profiles can share all 16 outer edges, while gaps
+    // between paws and the belly still change the occupied area.
+    result.fill = Math.round((1000 * region.length) / (64 * 64 * rect.w * rect.h));
     const middle = columns.slice(7, 9);
     const back = Math.min(...middle.map((b) => b.min.y));
     const line =

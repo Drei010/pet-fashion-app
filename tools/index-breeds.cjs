@@ -33,10 +33,12 @@ async function indexBreeds() {
     const model = await build(breed);
     const views = {};
     for (const view of Object.keys(angles)) {
-      // A small yaw change in a three-quarter view can hide a leg behind another.
-      const offsets =
-        view === 'Three-quarter' ? [-2, -1, 0, 1, 2].map((n) => (n * Math.PI) / 24) : [0];
-      views[view] = offsets.map((offset) => {
+      // Small turns can hide a leg or change the outline of a cat's cheeks.
+      let turns = [0];
+      if (view === 'Three-quarter') turns = [-2, -1, 0, 1, 2];
+      if (view === 'Face' && breed.species === 'Cat') turns = [0, -1, 1];
+      views[view] = turns.map((turn) => {
+        const offset = (turn * Math.PI) / 24;
         const { region, rect, single } = inspect({ frame: project(model, view, offset) });
         if (!single) throw new Error('Invalid projection for ' + breed.id + ' ' + view);
         return outline(region, rect, 1, view);

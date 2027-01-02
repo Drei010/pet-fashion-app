@@ -2,9 +2,9 @@
 
 **Product decision** · Free for the user, including repeated creations, edits, saved looks and offline reuse. Target iPhone and Android. Keep one local library, with no sign-in, credits, subscription, ads, backend, generation API or first-run download. Never queue photos to send later. The [previous cloud proposal](docs/CLOUD-ARCHIVE.md) is archived.
 
-**User journey** · Take one photo of a pet → review a suggested low-poly dog or cat → save it → photograph a collar, dress or other supported item → review its fitted 3D version → wear it, animate and reopen offline. Each photo proposes an editable design. A user can skip the camera and choose either model manually.
+**User journey** · Take one photo of a pet → review a suggested 3D dog or cat → save it → photograph a collar, dress or other supported item → review its fitted 3D version → wear it, animate and reopen offline. Each photo proposes an editable design. A user can skip the camera and choose either model manually.
 
-**Scope of this revision** · The expanded wardrobe, M4 pet suggestions and M5 accessory creation are implemented. Both photo workflows still need real-photo and phone validation. Obtain approval before further milestones or installing software.
+**Scope of this revision** · M6 prioritizes Google Play preparation with detailed pet models. The developer handles upload signing. Both photo workflows still need independent real-photo and phone validation. Obtain approval before further milestones or installing software.
 
 ## Milestones and acceptance
 
@@ -15,7 +15,7 @@
 | [M3 · Low-poly pets from photos](#m3-low-poly-pets-from-photos) | Quick Create, Detailed Create, six v2 bodies, editable coats and manual selection of 120 breed designs exist. | Keep existing media, shape, markings and save behavior working. Measure likeness and speed on phones. |
 | [M4 · Suggest a pet](#m4-suggest-a-pet-from-the-120-designs) | Quick Create ranks similar designs from a photo or video frame and offers three editable choices plus the full picker. | Measure top-three likeness and the correction rate on unseen pets. Keep manual selection available. |
 | [M5 · Photograph an item](#m5-photograph-and-fit-an-item) | Create, edit and share fitted variants of 112 designs across five photo categories. | Check actual geometry at every angle, edits, separate fits, reload and removal. Unclear inputs stay editable. |
-| [M6 · Native release](#verification-and-performance) | Sign release builds, migrate existing libraries and measure the complete flow. | Both physical platforms pass offline, quality, recovery and frame-time checks. Report shortfalls separately. |
+| [M6 · Native release](docs/ANDROID.md) | Prepare an unsigned Play bundle, validate library upgrades and recovery, then measure the signed builds on phones. | Both physical platforms pass offline, quality, recovery and frame-time checks. Report shortfalls separately. |
 
 At each stop record build and device details, installation and test steps, screenshots, measured results and untested cases. Keep further milestones subject to approval.
 
@@ -61,7 +61,7 @@ Compare Quick Create and Detailed Create for the same dog and cat. Withhold one 
 
 **Implemented locally** · [Quick Create and validation results](README.md#offline-shape-suggestions)
 
-1. Run `npm run breeds:index` after changing geometry, rigs or measurements. The [index builder](tools/index-breeds.cjs) uses the standing Three.js meshes and the existing thumbnail renderer. It projects each design from the front, right, left, top and rear, plus five three-quarter angles between 30° and 60°. A separate front portrait uses only head and ear joints. The Shih Tzu has tied and loose hair projections under one ID. The [bundled index](assets/breed-outlines.json) stores normalized contour edges and dimensions by stable ID.
+1. Run `npm run breeds:index` after changing geometry, rigs or measurements. The [index builder](tools/index-breeds.cjs) uses the standing Three.js meshes and the existing thumbnail renderer. It projects each design from the front, right, left, top and rear, plus five three-quarter angles between 30° and 60°. Portraits use only the head and ears. Cat portraits omit whiskers and include a 7.5° turn in each direction. The Shih Tzu has tied and loose hair projections under one ID. The [bundled index](assets/breed-outlines.json) stores normalized contour edges, dimensions and side profile fill by stable ID.
 2. Review one oriented photo or frame, crop it, and confirm species and view. The [matcher](src/create/match.ts) compares same-species, same-view outlines from the 64 × 64 foreground grid. Side profiles use an estimated ear position, muzzle extension and leg-to-torso ratio. Reviewed muzzle and belly references override the estimates. Missing cues drop out of the weighted distance. A profile with hidden legs uses the upper contour without the ground line. Portraits exclude the body and tail. Both require a body choice.
 3. A clear new draft previews the closest design with **Keep coat**. Tap either alternative or use **All designs** for search and **Mixed / custom**. A quality warning with a usable outline leaves the three choices unselected on a new blank draft. Without an isolated contour, use manual selection. Existing pets keep their design until the user chooses a replacement or switches species. **Save** is the only action that writes the draft.
 4. Rotate, edit shape and paint, try on clothes and check Idle, Walk, Sit and Play. Colors and markings never enter the distance calculation. The ranking suggests visual similarities and makes no ancestry or size claim.

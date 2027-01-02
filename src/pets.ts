@@ -1,4 +1,4 @@
-import { textureKey, validDesign, type Design } from './design';
+import { dimensions, textureKey, validDesign, type Design } from './design';
 import { breedById } from './breeds/catalog';
 import { validItem, type PhotoItem } from './items';
 import { catalog, categories, type Outfit, type Category } from './wardrobe';
@@ -113,12 +113,33 @@ export function parseLibrary(raw: string): Library {
   // Upgrade in memory. The next successful single-row write publishes the whole migration.
   const lib: Library =
     data?.version === 1 && data.items === undefined ? { ...data, version: 2, items: [] } : data;
+  checkLibrary(lib);
+  return lib;
+}
+
+function record(value: unknown) {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+// Match the move, rotation and scale limits in FitControls for both rig revisions.
+function validFit(fit: Fit) {
+  if (!record(fit)) return false;
+  const within = (n: number, max: number) => Number.isFinite(n) && Math.abs(n) <= max;
+  return (
+    [fit.x, fit.y, fit.z].every((n) => within(n, 40)) &&
+    [fit.rx, fit.ry, fit.rz].every((n) => within(n, 180)) &&
+    Number.isFinite(fit.scale) && fit.scale >= 60 && fit.scale <= 150
+  );
+}
+
+export function checkLibrary(lib: Library) {
   if (
     lib?.version !== 2 ||
     !Array.isArray(lib.items) ||
     !lib.items.every(validItem) ||
     new Set(lib.items.map((i) => i.id)).size !== lib.items.length ||
     !Array.isArray(lib.pets) ||
+    !lib.pets.every(record) ||
     (lib.pets.length ? !lib.pets.some((p) => p.id === lib.active) : lib.active !== null) ||
     new Set(lib.pets.map((p) => p.id)).size !== lib.pets.length ||
     !lib.pets.every(
@@ -131,21 +152,25 @@ export function parseLibrary(raw: string): Library {
         shapes.includes(p.shape) &&
         (p.breed === undefined || (p.design && breedById(p.breed)?.species === p.species)) &&
         (p.pattern === 'Breed' ? !!p.breed : patterns.includes(p.pattern)) &&
-        (p.design === undefined || validDesign(p.design)) &&
+        (p.design === undefined ||
+          (record(p.design) && record(p.design.form) && record(p.design.paint) &&
+            // Each form key drives a real GLB morph target.
+            Object.keys(p.design.form).every((k) => Object.hasOwn(dimensions, k)) &&
+            validDesign(p.design))) &&
         Object.hasOwn(colors, p.base) &&
         Object.hasOwn(colors, p.accent) &&
+        record(p.outfit) &&
+        Object.keys(p.outfit).every((key) => Object.hasOwn(catalog, key)) &&
         categories.every(
           (c) =>
             p.outfit[c] === undefined ||
             catalog[c].some((item) => item === p.outfit[c]) ||
             lib.items.some((item) => item.category === c && item.id === p.outfit[c]),
         ) &&
-        Object.values(p.fits).every((f) =>
-          Object.keys(baseFit).every((k) => Number.isFinite(f[k as keyof Fit])),
-        ),
+        record(p.fits) &&
+        Object.values(p.fits).every(validFit),
     )
   ) {
     throw new Error('Invalid pet library');
   }
-  return lib;
 }

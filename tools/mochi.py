@@ -1,4 +1,4 @@
-"""Generate all six original FurBihis rigs in Blender background mode."""
+"""Bake the six original or six editable FurBihis rigs in Blender background mode."""
 import sys
 import runpy
 import bpy
@@ -6,7 +6,7 @@ from math import ceil, sin, cos, pi, sqrt
 from pathlib import Path
 from mathutils import Matrix, Vector
 
-faceted = '--faceted' in sys.argv
+editable = '--editable' in sys.argv or '--faceted' in sys.argv
 
 if __name__ == '__main__':
     for animal in ('dog', 'cat'):
@@ -22,7 +22,7 @@ if cat:
     extra += .06
 key = f'{species}-{build}'
 file = 'mochi' if key == 'dog-compact' else key
-if faceted:
+if editable:
     file = 'v2-'+key
 output = Path(__file__).resolve().parents[1] / f'assets/pets/{file}.glb'
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -107,8 +107,6 @@ material.node_tree.links.new(tex.outputs['Color'], shader.inputs['Base Color'])
 vertices, faces, uvs, weights = [], [], [], []
 
 def surface(rows, segments, shade, joint='Head', shape=None):
-    if faceted and building_coat and segments in (22,28,18):
-        segments = 10
     first = len(vertices)
     for j, (x,y,z,rx,rz) in enumerate(rows):
         for k in range(segments+1):
@@ -130,8 +128,10 @@ def surface(rows, segments, shade, joint='Head', shape=None):
 def oval(center, size, shade, joint='Head', tilt=0, n=16):
     x,y,z = center
     rx,ry,rz = size
-    if faceted and building_coat:
-        n = 24 if shade == 'face' else 18 if shade == 'saddle' else 6 if n<=16 else 10 if n>=24 else 8
+    # Spend the extra rings on large silhouettes and eye close-ups. The
+    # wardrobe shares this helper but retains its original tessellation.
+    if building_coat:
+        n = 80 if shade == 'face' else 64 if shade == 'saddle' else n + (8 if n >= 20 else 2)
     rows = []
     for i in range(n//2+1):
         a = (i/(n//2)-.5)*pi
@@ -149,11 +149,11 @@ def finish(name, parent='Head'):
     for loop in mesh.loops:
         uv.data[loop.index].uv = uvs[loop.vertex_index]
     for poly in mesh.polygons:
-        poly.use_smooth = not (faceted and name == 'Coat')
+        poly.use_smooth = True
     obj = bpy.data.objects.new(name,mesh)
     scene.collection.objects.link(obj)
     obj.parent = rig
-    if faceted and name=='Coat':
+    if editable and name=='Coat':
         # Signed offsets in the bind pose. Leg height comes from the three
         # rigs, so the planted paws and the gait stay on their authored pivots.
         obj.shape_key_add(name='Basis')
@@ -198,9 +198,9 @@ def finish(name, parent='Head'):
         data.clear()
 
 oval((0,.90,-.25),(.692,.643,1.21),'saddle','Body',n=40)
-if faceted:
+if editable:
     swatches.extend(['chest','tip'])
-oval((0,.85,.49),(.575,.601,.505),'chest' if faceted else 'cream','Body',n=24)
+oval((0,.85,.49),(.575,.601,.505),'chest' if editable else 'cream','Body',n=24)
 for joint,x,z in legs:
     def blend(y):
         t = min(1,max(0,(.38-y)*5))
@@ -212,7 +212,7 @@ for joint,x,z in legs:
         oval((x+dx,.119,z+.328),(.008,.027,.008),'brow',joint+'Paw',n=10)
 
 # Sweep a round frame along a path in the plane of the face.
-def tube(path, radius, shade, closed=False):
+def tube(path, radius, shade, closed=False, taper=0):
     points = [Vector(p) for p in path]
     rows = []
     for i,p in enumerate(points):
@@ -227,16 +227,17 @@ def tube(path, radius, shade, closed=False):
     def sweep(x,i,z,a):
         p,u,v = rows[i]
         return p + u*z + v*x
-    surface([(0,i,0,radius,radius) for i in range(len(rows))],8,shade,shape=sweep)
+    widths = [radius * (1 - taper*i/(len(rows)-1)) for i in range(len(rows))]
+    surface([(0,i,0,r,r) for i,r in enumerate(widths)],8,shade,shape=sweep)
 
 if cat:
     surface([(0,1,-1.25,.01,.01),(0,1.12,-1.43,.135,.135),(0,1.28,-1.62,.138,.15),
              (.02,1.54,-1.75,.127,.127),(.08,1.82,-1.755,.12,.12),(.21,2.03,-1.72,.12,.12),
-             (.35,2.14,-1.68,.115,.113),(.41,2.18,-1.67,.04,.04)],18,'ginger','Tail')
-    oval((.42,2.14,-1.68),(.197,.115,.119),'tip' if faceted else 'cream','Tail',tilt=.045,n=20)
+             (.35,2.14,-1.68,.115,.113),(.41,2.18,-1.67,.04,.04)],32,'ginger','Tail')
+    oval((.42,2.14,-1.68),(.197,.115,.119),'tip' if editable else 'cream','Tail',tilt=.045,n=20)
 else:
     oval((0,1.12,-1.48),(.218,.224,.391),'ginger','Tail',n=20)
-    oval((0,1.26,-1.754),(.19,.237,.215),'tip' if faceted else 'cream','Tail',n=20)
+    oval((0,1.26,-1.754),(.19,.237,.215),'tip' if editable else 'cream','Tail',n=20)
 oval((0,1.67,.70),(.932,.751,.789),'face',n=56)
 for side,s in [('L',1),('R',-1)]:
     ear = 'Ear'+side
@@ -249,16 +250,16 @@ for side,s in [('L',1),('R',-1)]:
                        (2.42,.764,.2),(2.68,.867,.044),(2.7,.874,.001)]
         for y,x,r in profile:
             rows.append((s*(.75+(x-.75)*f),2.33+(y-2.33)*f+dy,.605+dz,r*f,r*.56*f))
-        surface(rows,22,shade,ear)
+        surface(rows,36,shade,ear)
     if cat:
         oval((s*.403,1.739,1.395),(.174,.195,.095),'black',n=28)
         oval((s*.403,1.739,1.415),(.156,.17,.095),'mint',n=28)
-        oval((s*.403,1.739,1.445),(.091,.16,.08),'black',n=24)
-        oval((s*.404-.042,1.818,1.516),(.046,.046,.023),'glint')
-        oval((s*.404+.035,1.69,1.523),(.019,.019,.012),'milk',n=10)
-        for j in (-1,0,1):
-            tube([(s*.41,1.48+j*.045,1.415),(s*.735,1.48+j*.10,1.37),
-                  (s*1.09,1.45+j*.19,1.24)],.011,'cocoa')
+        oval((s*.403,1.739,1.445),(.059,.147,.08),'black',n=24)
+        oval((s*.404-.041,1.803,1.514),(.029,.029,.014),'glint')
+        oval((s*.404+.024,1.69,1.519),(.012,.012,.008),'milk',n=10)
+        for j in (-1.5,-.5,.5,1.5):
+            tube([(s*(.18+.89*t),1.46+j*(.022+.092*t)-.074*t*t,1.519-.24*t*t)
+                  for t in (0,.2,.4,.6,.8,1)],.006,'milk',taper=.88)
         continue
     oval((s*.403,1.739,1.395),(.141,.168,.09),'cocoa',n=24)
     oval((s*.404,1.757,1.423),(.121,.13,.072),'black',n=20)
@@ -273,7 +274,7 @@ if cat:
         tube([(sign*x,y,1.545) for x,y in [(0,1.522),(0,1.47),(.048,1.43),
              (.102,1.427),(.154,1.46)]],.015,'lip')
     surface([(0,1.505,1.549,.012,.01),(0,1.59,1.55,.117,.05),
-             (0,1.62,1.55,.084,.044),(0,1.627,1.55,.01,.01)],18,'tongue')
+             (0,1.62,1.55,.084,.044),(0,1.627,1.55,.01,.01)],32,'nose')
 else:
     # Open smile, rounded jowls and an overlapping tongue.
     oval((0,1.361,1.438),(.255,.191,.087),'lip',n=28)
@@ -469,6 +470,10 @@ for mode, frames in [('Idle',72),('Walk',24),('Sit',72),('Play',24)]:
 scene.frame_set(0)
 bpy.ops.export_scene.gltf(filepath=str(output),export_format='GLB',
     export_animation_mode='ACTIONS',export_force_sampling=True,export_morph_normal=False,export_image_format='AUTO')
+
+if '--rigs-only' in sys.argv:
+    # runpy calls this file once per body. Skip only the thumbnail pass.
+    pieces.clear()
 
 # Render the menu pictures from the same meshes and atlas as the bundled GLB.
 thumbs = output.parents[1] / 'wardrobe'

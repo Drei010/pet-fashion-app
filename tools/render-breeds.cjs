@@ -1,5 +1,5 @@
 // Deterministic, offline thumbnail bake. Orthographic triangle rasterizer for the
-// faceted bind pose, with a depth buffer and 2x supersampling. No native tooling.
+// bind pose without runtime fur, with a depth buffer and 2x supersampling.
 const { writeFileSync } = require('node:fs');
 const { PNG } = require('pngjs');
 const { Vector3, Matrix4, Box3, Color } = require('three');
@@ -49,7 +49,12 @@ function rasterize(
   const bounds = new Box3();
   const projected = Array.from({ length: position.count }, (_, i) => {
     if (position.getZ(i) < minZ) return;
-    if (headOnly && !['Head', 'EarL', 'EarR'].includes(bones[skinIndex.getX(i)])) return;
+    if (headOnly) {
+      if (!['Head', 'EarL', 'EarR'].includes(bones[skinIndex.getX(i)])) return;
+      // The milk swatch is used by whiskers and tiny eye glints. A whisker
+      // can set the portrait bounds even when it is thinner than one pixel.
+      if (uv.getX(i) === 3.5 / 16 && uv.getY(i) === 1 - 6.5 / 8) return;
+    }
     const p = new Vector3().fromBufferAttribute(position, i).applyMatrix4(cameraView);
     bounds.expandByPoint(p);
     return p;

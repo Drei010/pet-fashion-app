@@ -1,0 +1,75 @@
+// Apply only to the Play bundle invocation. Expo's generated development
+// signer stays available for separate local APK builds.
+import groovy.json.JsonSlurper
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
+gradle.beforeProject { project ->
+    if (project.path != ':app') return
+    project.pluginManager.withPlugin('com.android.application') {
+        project.androidComponents.finalizeDsl { dsl ->
+            dsl.buildTypes.release.signingConfig = null
+        }
+
+        project.tasks.register('furBihisBundle') {
+            dependsOn ':app:bundleRelease'
+            doLast {
+                def repo = project.rootDir.parentFile
+                def config = new JsonSlurper().parse(new File(repo, 'app.json')).expo
+                def file = project.layout.buildDirectory.file('outputs/bundle/release/app-release.aab').get().asFile
+                // Reuse the exact bundletool shipped with Android Gradle Plugin.
+                def loader = project.plugins.getPlugin('com.android.application').class.classLoader
+                def bundletool = { name -> loader.loadClass('com.android.tools.build.bundletool.' + name) }
+                bundletool('commands.ValidateBundleCommand').builder().setBundlePath(file.toPath()).build().execute()
+                def check = { boolean ok, String why -> if (!ok) throw new GradleException(why) }
+                def digest = { bytes -> MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() }
+                new ZipFile(file).withCloseable { archive ->
+                    def bundle = bundletool('model.AppBundle').buildFromZip(archive)
+                    def manifest = bundle.baseModule.androidManifest
+                    check(manifest.packageName == config.android.package, 'Wrong package')
+                    check(manifest.versionCode.get() == config.android.versionCode &&
+                          manifest.versionName.get() == config.version, 'Version differs from app.json')
+                    check(manifest.effectiveTargetSdkVersion >= 36, 'Target SDK below 36')
+                    check(!manifest.effectiveApplicationDebuggable, 'Debuggable bundle')
+                    def app = manifest.manifestElement.getChildElement('application')
+                    check(!app.getAttributeIgnoringNamespace('allowBackup').get().valueAsBoolean, 'Backup enabled')
+                    def permissions = manifest.usesPermissions.collect {
+                        it.getAttributeIgnoringNamespace('name').get().valueAsString
+                    }
+                    def allowed = ['android.permission.VIBRATE', config.android.package + '.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION']
+                    check(allowed.containsAll(permissions), "Review unexpected permissions: ${permissions - allowed}")
+                    def names = archive.entries().collect { it.name }
+                    check(!names.any { it ==~ /(?i)META-INF\/.*\.(SF|RSA|DSA|EC)/ }, 'Expected unsigned bundle')
+                    check((archive.getEntry('base/assets/index.android.bundle')?.size ?: 0) > 0, 'Missing JavaScript')
+                    def originals = new File(repo, 'assets/pets').listFiles().findAll { it.name.endsWith('.glb') }
+                    def models = names.findAll { it.endsWith('.glb') }.collect { archive.getInputStream(archive.getEntry(it)).bytes }
+                    check(originals.size() == 12 && originals.collect { digest(it.bytes) }.sort() ==
+                          models.collect { digest(it) }.sort(), 'Missing or stale pet models')
+
+                    def settings = bundle.bundleConfig.optimizations.uncompressNativeLibraries
+                    check(settings.enabled && settings.alignment.name() == 'PAGE_ALIGNMENT_16K', 'Expected 16 KB packaging')
+                    def libs = names.findAll { it.startsWith('base/lib/') && it.endsWith('.so') }
+                    check(libs.any { it.contains('/arm64-v8a/') }, 'Missing ARM64 libraries')
+                    def ndk = project.android.ndkDirectory
+                    def bin = new File(ndk, 'toolchains/llvm/prebuilt').listFiles().find { new File(it, 'bin/llvm-readelf').isFile() }
+                    def readelf = new File(bin, 'bin/llvm-readelf')
+                    def temp = new File(temporaryDir, 'check.so')
+                    libs.findAll { it.contains('/arm64-v8a/') || it.contains('/x86_64/') }.each { name ->
+                        temp.bytes = archive.getInputStream(archive.getEntry(name)).bytes
+                        def headers = project.providers.exec {
+                            commandLine readelf.absolutePath, '-lW', temp.absolutePath
+                        }.standardOutput.asText.get().readLines().findAll { it.trim().startsWith('LOAD ') }
+                        check(!headers.empty && headers.every { Long.decode(it.tokenize().last()) >= 16384 },
+                              "Insufficient 16 KB alignment in ${name}")
+                    }
+                    println "${manifest.packageName} ${config.version} (${config.android.versionCode}), target ${manifest.effectiveTargetSdkVersion}, minimum ${manifest.effectiveMinSdkVersion}"
+                    println "Verified 12 rigs, JS, permissions, 16 KB packaging and 64-bit LOAD segments. ABIs: ${libs.collect { it.split('/')[2] }.unique()}"
+                }
+                def dest = new File(repo, "build/FurBihis-${config.version}-${config.android.versionCode}-unsigned.aab")
+                dest.parentFile.mkdirs()
+                java.nio.file.Files.copy(file.toPath(), dest.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                println "Unsigned: ${dest}  SHA-256 ${digest(dest.bytes)}"
+            }
+        }
+    }
+}

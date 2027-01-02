@@ -17,6 +17,13 @@
     },
     "android": {
       "package": "com.dreihidalgo.furbihis",
+      "versionCode": 1,
+      "allowBackup": false,
+      "icon": "./assets/icon.png",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#a4ebd6"
+      },
       "blockedPermissions": [
         "android.permission.INTERNET",
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -31,6 +38,7 @@
         "expo-build-properties",
         {
           "android": {
+            "targetSdkVersion": 36,
             "extraProguardRules": "# Expo constructs the view by reflection and invokes GL methods from JNI.\n-keep class expo.modules.gl.** { *; }"
           }
         }

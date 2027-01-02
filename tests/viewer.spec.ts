@@ -99,6 +99,66 @@ test('mix, replace and remove accessories on an animated pet', async ({ page }, 
   await expect(page.getByText(/2 draws ·/)).toBeVisible();
 });
 
+test('detailed coats keep a single pet draw across dog and cat rigs', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('console', (message) => {
+    if (/shader error|invalid_operation|program not valid/i.test(message.text()))
+      errors.push(message.text());
+  });
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await open(page);
+  await click('Performance');
+  await expect(page.getByText(/3 draws · 6\d{4} triangles/)).toBeVisible();
+  await click('Close');
+  await page.screenshot({ path: info.outputPath('detailed-dog.png') });
+  await click('My pets');
+  await click('New pet');
+  await page.getByLabel('Pet name').fill('Misty');
+  await click('Cat');
+  await click('Choose breed');
+  await page.getByLabel('Search breeds').fill('British Shorthair');
+  for (const label of ['British Shorthair', 'Apply', 'Classic', 'Marks Snow', 'Save', 'Walk'])
+    await click(label);
+  await click('Performance');
+  await expect(page.getByText(/2 draws · 5\d{4} triangles/)).toBeVisible();
+  await click('Close');
+  await page.screenshot({ path: info.outputPath('detailed-cat.png') });
+  await click('Accessories');
+  await page.getByRole('tab', { name: 'Collars' }).click();
+  await click('Bow tie');
+  // The red bow should sit in front of the white bib, clear of the jaw.
+  const { PNG } = require('pngjs');
+  await expect.poll(async () => {
+    const { data } = PNG.sync.read(await page.locator('canvas').screenshot());
+    let red = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] > 145 && data[i + 1] < 80 && data[i + 2] < 85) red++;
+    }
+    return red;
+  }).toBeGreaterThan(250);
+  await page.screenshot({ path: info.outputPath('cat-bow.png') });
+  await expect(page.getByTestId('load-error')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('the privacy policy works offline from My pets and the empty library', async ({ page }, info) => {
+  await open(page);
+  await page.getByRole('button', { name: 'My pets' }).click();
+  await page.context().setOffline(true);
+  const policy = page.getByRole('button', { name: 'Privacy policy', exact: true });
+  await policy.click();
+  await expect(page.getByText('FurBihis privacy policy')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('privacy.png'), animations: 'disabled' });
+  await page.getByText('Contact', { exact: true }).scrollIntoViewIfNeeded();
+  await expect(page.getByText(/developer support email/)).toBeInViewport();
+  await page.getByRole('button', { name: 'Close privacy policy' }).click();
+  await page.getByRole('button', { name: 'Edit Mochi' }).click();
+  await page.getByRole('button', { name: 'Delete pet', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete permanently' }).click();
+  await policy.click();
+  await expect(page.getByText('FurBihis privacy policy')).toBeVisible();
+});
+
 test('the performance panel can start and stop recording', async ({ page }) => {
   await open(page);
   await page.getByTestId('performance').click();

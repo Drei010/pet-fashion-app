@@ -20,6 +20,7 @@ const {
 } = require('../.expo/breeds/pets.js');
 const { faceted } = require('../.expo/breeds/design.js');
 const { anchorShape } = require('../.expo/breeds/scene/shape.js');
+const { groom } = require('../.expo/breeds/scene/fur.js');
 const { paint } = require('../.expo/breeds/coat.js');
 const { suggest } = require('../.expo/breeds/create/analyze.js');
 const { libraryStore } = require('../.expo/breeds/library.js');
@@ -256,7 +257,43 @@ test('120 unique skinned meshes use the bundled clips, bones and all wardrobe an
   assert.equal(templates.size, 6);
   assert.equal(positions.size, 120);
   assert.equal(textures.size, 120);
+  assert.ok(low >= 24000 && high <= 40000);
   t.diagnostic('Undressed triangle range ' + low + '–' + high);
+});
+
+test('grooming follows the rig without modifying the shared coat or covering bare skin', async () => {
+  for (const id of ['british-shorthair', 'shih-tzu', 'golden-retriever', 'sphynx']) {
+    const breed = breedById(id);
+    const { geometry, bones, mesh } = await build(breed);
+    for (const source of [geometry, mesh.geometry]) {
+      const before = hash(source.attributes.position.array);
+      const detailed = groom(source, bones, source === geometry ? breed : undefined);
+      const bare = id === 'sphynx' && source === geometry;
+      const { position, normal, skinWeight, skinIndex, color, uv } = detailed.attributes;
+      assert.equal(detailed.index.count - source.index.count, bare ? 0 : 3 * 28000);
+      assert.ok(detailed.index.array.every((i) => i < position.count));
+      for (const a of [position, normal, color, uv, skinWeight, skinIndex]) {
+        assert.equal(a.count, position.count);
+        assert.ok(a.array.every(Number.isFinite));
+      }
+      assert.ok(color.array.every((v) => v >= 0));
+      assert.ok(skinIndex.array.every((joint) => joint < bones.length));
+      for (let i = source.attributes.position.count; i < position.count; i += 3) {
+        assert.ok(Math.abs(skinWeight.getX(i) + skinWeight.getY(i) - 1) < 1e-5);
+        assert.equal(skinWeight.getY(i), skinWeight.getY(i + 2));
+        assert.equal(skinIndex.getX(i), skinIndex.getX(i + 2));
+        assert.ok(position.getY(i + 2) >= 0);
+      }
+      if (source === geometry) {
+        const again = groom(source, bones, breed);
+        assert.equal(hash(position.array), hash(again.attributes.position.array));
+        again.dispose();
+      }
+      detailed.dispose();
+      assert.equal(hash(source.attributes.position.array), before);
+    }
+    geometry.dispose();
+  }
 });
 
 test('form edits on every body type stay finite, no changes to cached template vertices', async () => {

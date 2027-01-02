@@ -41,6 +41,8 @@ function distance(photo: Outline, model: Outline, hidden: boolean) {
   if (!hidden) {
     compare(photo.rows, model.rows);
     add(Math.abs(Math.log(photo.ratio / model.ratio)), 2);
+    if (photo.fill !== undefined && model.fill !== undefined)
+      add(Math.abs(photo.fill - model.fill) / 1000, 1);
     if (photo.leg !== undefined && model.leg !== undefined)
       add(Math.abs(Math.log((100 + photo.leg) / (100 + model.leg))), 1);
   }

@@ -1,0 +1,7 @@
+[
+  ["Your photos and videos", "FurBihis uses the camera or files you choose to suggest pet shapes, markings and clothing. You can also create everything manually. Processing happens on your device. FurBihis does not send your media to a server or use it to train models."],
+  ["Temporary files", "A camera app may record sound with video. FurBihis analyzes visual frames only. It discards temporary capture files after processing or cancellation and cleans up interrupted captures when the media module next opens. Your original files stay in the system library or file provider you chose."],
+  ["What stays on your device", "FurBihis saves pet names, editable designs, colors, markings, clothing and fit settings in local app storage. It can recreate cached coats from these settings. Performance readings stay in memory. There are no accounts, ads, analytics or third-party data sales. FurBihis does not transmit your library to the developer or share it with advertisers."],
+  ["Deleting your data", "Saved designs stay until you delete them or clear app data. Use My pets → Edit → Delete pet. Shared items remain available to other pets. To remove an item from every pet, equip it and choose Edit item → Delete item. Clearing the app’s storage or uninstalling removes the local library. This does not remove originals held by another app."],
+  ["Contact", "For a privacy question, use the developer support email under App support on the FurBihis store listing. You do not need to include photos or personal details in your message."]
+]

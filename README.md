@@ -1,6 +1,22 @@
-# FurBihis · M5 · Accessories from photos
+# FurBihis · Offline 3D pets and outfits
 
-Make a faceted dog or cat from a photo, short video, several views or manual choices. Photos guide a bundled rig's shape and colors. Three.js renders and animates the result. Creation and dressing work locally without an account, backend, API key or paid credits. See the [milestones and device checks](PLAN.md#milestones-and-acceptance).
+Make a 3D dog or cat from a photo, short video, several views or manual choices. Photos guide a bundled rig's shape and colors. Three.js renders and animates the result. Creation and dressing work locally without an account, backend, API key or paid credits. See the [milestones and device checks](PLAN.md#milestones-and-acceptance).
+
+## M6 · Android release preparation
+
+The [Android release guide](docs/ANDROID.md) covers the unsigned Play bundle, upload signing, privacy, listing assets and device acceptance. The first release uses `com.dreihidalgo.furbihis` and version 0.1.0 (1). The developer retains control of signing and publication. An unsigned bundle cannot be installed directly.
+
+[My pets → Privacy policy](docs/play/privacy-preview.png) works offline, including from an empty library. Android backup is disabled. Saves validate item references, fit ranges and shape controls before writing. After a failed write, FurBihis rechecks the last committed snapshot before reclaiming unused files.
+
+## Detailed pet models
+
+| British Shorthair · Classic with Snow markings | Mochi · Daisy hat |
+| --- | --- |
+| <img src="docs/detailed-cat.png" width="260" alt="Gray and white cat with amber eyes and fine whiskers"> | <img src="docs/detailed-dog.png" width="260" alt="Orange and cream dog wearing a red hat"> |
+
+All 12 rigs and [120 breed designs](docs/BREEDS.md) use smoother contours and rounded paws. The viewer adds [28,000 tapered fibers](src/scene/fur.ts) to the active pet unless the design is hairless. They follow the skeleton and use the same draw call and coat colors as the skin. Existing pets, motions and saved outfit adjustments keep their IDs.
+
+The British Shorthair above used 58,772 triangles in Chromium, including the shadow, across two draw calls. [Cat collars](docs/detailed-bow.png) sit below the jaw and follow the depth of the chest. Phone performance with these meshes is unmeasured. Screenshots and device results in the milestone sections below show earlier versions.
 
 ## Accessories from photos
 
@@ -47,14 +63,14 @@ These Chromium screenshots use a synthetic image. A new pet starts with the clos
 
 For a two-tone portrait with dark ears and matching patches around both eyes, **Mask** keeps the center of the face light. Change the sampled coat and marks in **Looks**. A Shih Tzu can wear **Loose hair** or a **Topknot**. The tied preset remains the default for manual selection.
 
-The [matcher](src/create/match.ts) ranks 60 designs of the confirmed species using [contour measurements](src/create/outline.ts) and Three.js vector distances. It compares the visible shape independently of coat color. The device reads a 292 KiB reference index and renders one design at a time. No additional models, native packages or remote services are needed. The suggestions describe similar shapes. They cannot determine ancestry or actual size.
+The [matcher](src/create/match.ts) ranks 60 designs of the confirmed species using [contour measurements](src/create/outline.ts) and Three.js vector distances. It compares the visible shape independently of coat color. The device reads a 318 KiB reference index and renders one design at a time. Portraits exclude whiskers so their tips cannot widen the measured face. The suggestions describe similar shapes. They cannot determine ancestry or actual size.
 
 Run `npm run breeds:index` after changing the rigs or shape measurements. `npm run test:breeds` rebuilds the index in memory, checks it against the bundled copy and runs the [matching tests](tests/matching.test.cjs). The first result matched all 840 canonical projections. A separate synthetic check changed head width and body length by one editor step in opposite directions and rotated the camera by 5° either way.
 
 | Source design among the first three | Left profile | Three-quarter | Face only |
 | --- | ---: | ---: | ---: |
-| Dogs | 57/60 | 53/60 | 60/60 |
-| Cats | 54/60 | 48/60 | 59/60 |
+| Dogs | 55/60 | 57/60 | 60/60 |
+| Cats | 52/60 | 52/60 | 59/60 |
 
 These are variations of the same meshes used to build the index. **Population-level accuracy and correction rates remain unmeasured.** The original matcher placed a real Shih Tzu portrait 29th of 60 dogs. With a second head projection for loose hair, Shih Tzu ranked first for the full photo and two tighter crops in Chromium, WebKit and Firefox. This was a tuning example. Each browser also saved and reopened the resulting pet wearing a custom bell collar and dress from synthetic images. Keep manual selection available. For the [pilot](PLAN.md#verification-and-performance), record acceptable designs before viewing results for at least 20 new dogs and 20 new cats. For each species report top-three hits divided by all supported cases, abstentions, and the fraction of automatic previews where the user changed the suggested design. Record shape and paint edits separately. No confidence threshold is calibrated.
 
@@ -104,7 +120,7 @@ With the existing dependencies and Node 24, run these from the project root.
 - The [local Expo module](modules/fur-media) calls the system camera and file pickers. Rebuild the native app after upgrading from M2. The M2 binary and Expo Go lack this module. Android delegates capture to the camera app and requests local documents. iOS uses the system photo picker and asks for camera access on demand. A video capture may also request microphone permission. Audio is unused.
 - iOS can use Vision animal recognition and, on iOS 17 or later, a foreground mask. Android, web and the fallback path estimate the subject from border colors and connected regions. On those paths the user identifies the species. The foreground estimate can include background objects or miss similarly colored fur. Low light, blur and subject warnings are advisory. Crop, retake or use manual setup. DeepLab weights are excluded pending license, label and device validation.
 - The [analysis](src/create/analyze.ts) uses a 64 × 64 grid with bounded previews, color medians, local contrast and reviewed reference points. The results are editable estimates. Similar poses, simple backgrounds and tight region boxes help. Source media, preview frames and masks stay outside the saved recipe. The app clears its temporary capture files on completion and checks for interrupted captures at startup. Original library assets stay intact.
-- Existing M2 pets still use their original six models and fit keys. The six new rigs have 3,928 dog or 4,040 cat triangles before clothing. The [shape code](src/scene/shape.ts) applies authored morph deltas in the bind pose and adjusts the anchors before user offsets. Changes to the coat recipe invalidate its private texture cache.
+- Existing M2 pets keep their six rig identities and fit keys. The updated base meshes have 37,860 dog or 36,648 cat triangles before fur and clothing. The [shape code](src/scene/shape.ts) applies authored morph deltas in the bind pose and adjusts the anchors before user offsets. Changes to the coat recipe invalidate its private texture cache.
 
 ### M3 evidence and remaining checks
 
@@ -216,10 +232,13 @@ npx playwright test
 
 Playwright serves the exported web preview on loopback. It checks local asset structure and frame calculations, exercises the controls, and captures success and failure states in `test-screenshots/`. Browser results do not measure native GPU performance. For interactive browser development, run `npm run web`. Use the mouse wheel to zoom.
 
-The packaged GLBs need no authoring tools at runtime. To regenerate only the six M3 rigs in Blender 5.2, use the faceted flag. Omitting it regenerates the M2 assets and catalog thumbnails.
+The packaged GLBs need no authoring tools at runtime. To regenerate both sets of six smooth rigs in Blender 5.2 and refresh the matching index and breed thumbnails, run the following commands. The `--rigs-only` flag leaves the accessory thumbnails alone.
 
 ```sh
-/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 --python tools/mochi.py -- --faceted
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 --python tools/mochi.py -- --rigs-only
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 --python tools/mochi.py -- --rigs-only --editable
+npm run breeds:index
+npm run breeds:previews
 ```
 
 Nunito is bundled under the [SIL Open Font License](assets/Nunito-OFL.txt).

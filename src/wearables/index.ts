@@ -112,7 +112,7 @@ export function wardrobeFor(scene: Object3D) {
       // Lower charms past the shorter jaw on compact breed presets.
       if (category === 'Collars')
         current.position.y =
-          breed && breed.fur !== 'topknot' && pet.shape === 'Compact' ? -0.153 : 0;
+          breed?.species === 'Dog' && breed.fur !== 'topknot' && pet.shape === 'Compact' ? -0.153 : 0;
     }
     return { equip, clear };
   });

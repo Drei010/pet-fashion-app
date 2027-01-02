@@ -1,4 +1,5 @@
 import { shapedGeometry } from './shape';
+import { coatGrain, groom, shadeCoat } from './fur';
 import { breedById } from '../breeds/catalog';
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { ExpoWebGLRenderingContext } from 'expo-gl';
@@ -69,6 +70,7 @@ function Model({ view, mode, pet, items, onPlayed, onReady, onFrame }: Props) {
   );
   const mixer = useMemo(() => new AnimationMixer(scene), [scene]);
   const shade = useMemo(shadowMap, []);
+  const grain = useMemo(coatGrain, []);
   const current = useRef({ ...initialView });
   const renderer = useRef('');
   const coat = scene.getObjectByName('Coat') as SkinnedMesh | undefined;
@@ -77,30 +79,35 @@ function Model({ view, mode, pet, items, onPlayed, onReady, onFrame }: Props) {
   }
 
   useLayoutEffect(() => {
-    if (!design) return;
     const original = coat.geometry;
-    const adjusted = shapedGeometry(
-      original,
-      coat.morphTargetDictionary!,
-      design.form,
-      breed && {
-        breed,
-        shape: pet.shape,
-        covered,
-        looseHair,
-        bones: coat.skeleton.bones.map((b) => b.name),
-      },
-    );
-    coat.geometry = adjusted;
+    const bones = coat.skeleton.bones.map((b) => b.name);
+    const adjusted = design
+      ? shapedGeometry(
+          original,
+          coat.morphTargetDictionary!,
+          design.form,
+          breed && {
+            breed,
+            shape: pet.shape,
+            covered,
+            looseHair,
+            bones,
+          },
+        )
+      : original;
+    const detailed = groom(adjusted, bones, breed);
+    if (adjusted !== original) adjusted.dispose();
+    coat.geometry = detailed;
     return () => {
       coat.geometry = original;
-      adjusted.dispose();
+      detailed.dispose();
     };
   }, [coat, design?.form, breed, pet.shape, covered, looseHair]);
   useLayoutEffect(() => {
     const original = coat.material as MeshStandardMaterial;
     // The other meshes share the atlas, so only replace the coat material.
     const material = original.clone();
+    shadeCoat(material, grain);
     const texture = new DataTexture(
       storage.texture({ base, accent, pattern, design, breed: pet.breed }),
       width,
@@ -117,7 +124,7 @@ function Model({ view, mode, pet, items, onPlayed, onReady, onFrame }: Props) {
       material.dispose();
       texture.dispose();
     };
-  }, [coat, base, accent, pattern, design?.paint, pet.breed]);
+  }, [coat, base, accent, pattern, design?.paint, pet.breed, grain]);
 
   const wardrobe = useMemo(() => wardrobeFor(scene), [scene]);
   useLayoutEffect(() => () => wardrobe.dispose(), [wardrobe]);
@@ -145,8 +152,9 @@ function Model({ view, mode, pet, items, onPlayed, onReady, onFrame }: Props) {
       mixer.stopAllAction();
       mixer.uncacheRoot(scene);
       shade.dispose();
+      grain.dispose();
     },
-    [mixer, scene, shade],
+    [mixer, scene, shade, grain],
   );
 
   useFrame(({ camera, gl, size }, elapsed) => {
@@ -189,9 +197,9 @@ function Model({ view, mode, pet, items, onPlayed, onReady, onFrame }: Props) {
   });
   return (
     <>
-      <hemisphereLight args={['#fffaf0', '#ffeada', 2.14]} />
-      <directionalLight position={[-4, 6, 4]} intensity={1.72} color="#fff6e6" />
-      <directionalLight position={[2, 4, -4]} intensity={1.8} color="#fff4d9" />
+      <hemisphereLight args={['#fffdfa', '#d8e4ef', 1.86]} />
+      <directionalLight position={[-4, 6, 4]} intensity={2.05} color="#fff9ed" />
+      <directionalLight position={[2, 4, -4]} intensity={2.45} color="#edf5ff" />
       <primitive object={scene} />
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, -0.25]}>
         <planeGeometry args={[2.84, 4.2]} />

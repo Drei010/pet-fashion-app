@@ -162,13 +162,19 @@ An optional stable breed ID in the existing library distinguishes texture files 
 
 ## Verification
 
+The current breed meshes have 25,118–34,882 triangles at their default proportions, up from 2,619–3,913. The viewer adds 28,000 fibers for furry pets. The [browser previews](../README.md#detailed-pet-models) show the coat and eyes in the live renderer. The static catalog and photo matching index use the underlying mesh without the fibers.
+
+### Earlier simulator checks
+
 | Shih Tzu search | Daisy hat | Maine Coon after switching species |
 | --- | --- | --- |
 | <img src="ios-breed-shih-tzu.png" width="220" alt="Shih Tzu preview with tied hair and a curled tail"> | <img src="ios-breed-hat.png" width="220" alt="Shih Tzu wearing the Daisy hat"> | <img src="ios-breed-cat.png" width="220" alt="Maine Coon with tabby markings, a striped tail and white chest"> |
 
 The iOS simulator check used an unsaved draft. Search, preview, Apply, Try on, Walk, removing a hat, canceling a preview and switching from a German Shepherd Dog to a Maine Coon were exercised. The saved SQLite snapshot checksum was unchanged after the update. Local save and reload with all 120 designs were tested separately through the storage module with in-memory file and database adapters.
 
-The iOS simulator release and Android arm64 release compiled. Both packages contained the six revision 2 GLBs and the full preview atlas. The eight Node tests measured 2,619–3,913 triangles per undressed default mesh. Simulator FPS readings are momentary. Physical device performance, Android interaction, airplane mode on hardware and every accessory fit still need device verification.
+The iOS simulator release and Android arm64 release compiled. Both packages contained the six revision 2 GLBs and the full preview atlas. Simulator FPS readings are momentary. Physical device performance, Android interaction, airplane mode on hardware and every accessory fit still need device verification.
+
+### Repeating the checks
 
 - Run `npm run typecheck` and `npm run test:breeds` with the existing dependencies. The latter compiles just the model and storage modules under `.expo`, then uses Node's test runner. It checks every profile against its actual bundled GLB, distinct geometry and textures, clip samples, skin weights, wardrobe bindings, local save and restore, photo edits, legacy keys and the Shih Tzu crest.
 - Run `npm run breeds:previews` on Node 24 to regenerate both images after profile or geometry edits. These are small CPU-rendered views of the actual mesh at rest. Lighting differs from the phone viewer.

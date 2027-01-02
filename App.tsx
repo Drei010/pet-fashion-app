@@ -32,6 +32,7 @@ import type { PhotoItem } from './src/items';
 import { Accessories } from './src/Accessories';
 import { randomUUID } from 'expo-crypto';
 import { PetList, Editor } from './src/PetEditor';
+import { Privacy } from './src/Privacy';
 import { faceted } from './src/design';
 import {
   keep,
@@ -285,6 +286,7 @@ function Home() {
         >
           <Text style={s.light}>{lib ? 'New pet' : 'Retry'}</Text>
         </Pressable>
+        <Privacy />
       </View>
     );
   const finish = () => {

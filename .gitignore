@@ -15,6 +15,12 @@ playwright-report/
 .DS_Store
 *.log
 *.jks
+*.keystore
+*.aab
+*.apk
+*.pfx
+*.pem
+keystore.properties
 *.p8
 *.p12
 *.mobileprovision

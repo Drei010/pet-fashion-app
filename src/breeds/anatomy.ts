@@ -47,7 +47,7 @@ export function buildParts(
   loose: boolean,
 ) {
   const cat = breed.species === 'Cat';
-  // Join the shoulders to the moving skull with a faceted, sloping neck.
+  // Join the shoulders to the moving skull with a sloping neck.
   const neck = [
     [0.83, 0.39, 0],
     [1.03, 0.43, 0.48],
@@ -74,7 +74,9 @@ export function buildParts(
   // Separate shoulders, shins and hocks give a narrower leg below the elbow.
   // The paw and the first two ankle rings follow the counter-rotating foot bone.
   const thickness =
-    (cat ? 0.91 : breed.fur === 'topknot' ? 1.21 : 1) * breed.legs * (1 + 0.13 * form.legs);
+    (cat ? (breed.fur === 'plush' ? 1.07 : 0.91) : breed.fur === 'topknot' ? 1.21 : 1) *
+    breed.legs *
+    (1 + 0.13 * form.legs);
   for (const side of [-1, 1])
     for (const front of [true, false]) {
       const joint = (front ? 'Front' : 'Back') + (side > 0 ? 'L' : 'R');

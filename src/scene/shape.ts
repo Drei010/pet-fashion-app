@@ -71,14 +71,25 @@ export function anchorShape(slot: Category, form?: Form, breed?: Breed, shape = 
       };
     }
     if (slot === 'Collars') {
+      if (breed.species === 'Cat') {
+        // The lower edge of the round jaw hides a band at mid-neck.
+        // Fit the chest instead and follow its depth as the torso stretches.
+        return {
+          x: width * frame.girth,
+          y: 0.9,
+          z: 0.92,
+          up: shape === 'Compact' ? 0.15 : 0.24,
+          forward: sz * Math.max(0.07, 0.085 + 1.245 * (length - 1)),
+        };
+      }
       // A compact, fringed jaw meets the chest. Wrap the band around the
       // wider neck base and keep the clasp just outside the breastbone.
       if (breed.fur === 'topknot' && shape === 'Compact')
         return { x: width * 0.94, y: 0.9, z: 0.9, up: 0.12, forward: 0.08 * sz };
       return {
-        x: width * (breed.species === 'Cat' ? 0.76 : 0.85),
+        x: width * 0.85,
         y: 0.9,
-        z: breed.species === 'Cat' ? 0.76 : 0.84,
+        z: 0.84,
         up: 0.52,
         forward: 0.12 * sz,
       };

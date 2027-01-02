@@ -236,3 +236,44 @@ test('rejects a damaged or incompatible item before it can replace good data', (
   for (const items of [[], [item, item], null])
     expect(() => parseLibrary(JSON.stringify({ ...good, items }))).toThrow();
 });
+
+test('an unreadable cache repairs and a failed publish releases space before retry', () => {
+  const { files, meta, disk, initial, start, cat } = setupStore();
+  const read = files.read;
+  const coat = coatFile(initial.pets[0]);
+  files.read = (name) => {
+    if (name === coat) throw new Error('unreadable cache');
+    return read(name);
+  };
+  const store = start();
+  expect(store.open().warning).toBe('');
+  files.read = read;
+  const write = meta.write;
+  meta.write = () => { throw new Error('full disk'); };
+  const next = keep(initial, cat);
+  expect(() => store.save(next)).toThrow(/storage/);
+  expect([...disk.keys()]).toEqual([coat]);
+  expect(JSON.parse(meta.read()!)).toEqual(initial);
+  meta.write = write;
+  store.save(next);
+  expect(start().open().lib).toEqual(next);
+  expect(disk.size).toBe(2);
+});
+
+test('invalid fits and unknown shape controls never replace a working library', () => {
+  const { meta, initial, store, disk, cat } = setupStore();
+  const design = faceted();
+  const invalid = [
+    { ...cat, fits: { test: { ...baseFit, scale: 151 } } },
+    { ...cat, fits: { test: { ...baseFit, x: -41 } } },
+    { ...cat, design: { ...design, form: { ...design.form, unknown: 0.2 } } },
+    { ...cat, outfit: { ...cat.outfit, unknown: 'Hat' } },
+  ];
+  for (const pet of invalid) {
+    const bad = keep(initial, pet);
+    expect(() => store.save(bad)).toThrow(/Invalid pet library/);
+    expect(() => parseLibrary(JSON.stringify(bad))).toThrow();
+  }
+  expect(JSON.parse(meta.read()!)).toEqual(initial);
+  expect(disk.size).toBe(1);
+});

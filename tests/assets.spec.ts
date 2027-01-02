@@ -46,11 +46,12 @@ for (const file of [
       }
       expect(gltf.skins[0].joints).toContain(head);
       const coat = gltf.meshes[gltf.nodes[nodes.indexOf('Coat')].mesh];
+      const primitive = coat.primitives[0];
+      const triangles = gltf.accessors[primitive.indices].count / 3;
+      expect(triangles).toBeGreaterThanOrEqual(35000);
+      expect(triangles).toBeLessThanOrEqual(40000);
+      expect(gltf.accessors[primitive.attributes.POSITION].count).toBeLessThan(triangles);
       if (file.startsWith('v2-')) {
-        const primitive = coat.primitives[0];
-        const triangles = gltf.accessors[primitive.indices].count / 3;
-        expect(triangles).toBeGreaterThanOrEqual(2000);
-        expect(triangles).toBeLessThanOrEqual(5000);
         expect(coat.extras.targetNames.sort()).toEqual(Object.keys(dimensions).sort());
         for (const delta of primitive.targets)
           expect(gltf.accessors[delta.POSITION].count).toEqual(
@@ -99,7 +100,7 @@ test('minute report includes stalled frames and clears on interruption', () => {
   expect(meter.running).toBe(false);
 });
 
-test('faceted bodies keep feet planted and wearable anchors attached at shape limits', async () => {
+test('editable bodies keep feet planted and wearable anchors attached at shape limits', async () => {
   const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
   const { AnimationMixer, Vector3, Texture } = await import('three');
   const { shapedGeometry, anchorShape } = await import('../src/scene/shape');
@@ -173,4 +174,35 @@ test('faceted bodies keep feet planted and wearable anchors attached at shape li
         edited.dispose();
       }
     }
+});
+
+test('Android listing matches the offline app and ships the same privacy text', () => {
+  const { readFileSync } = require('node:fs');
+  const { PNG } = require('pngjs');
+  const { android } = require('../app.json').expo;
+  expect(android.allowBackup).toBe(false);
+  expect(android.package).toBe('com.dreihidalgo.furbihis');
+  expect(android.blockedPermissions).toContain('android.permission.INTERNET');
+  for (const [name, width, height] of [
+    [android.icon, 1024, 1024],
+    [android.adaptiveIcon.foregroundImage, 1024, 1024],
+    ['docs/play/icon.png', 512, 512],
+    ['docs/play/feature.png', 1024, 500],
+  ]) {
+    const bytes = readFileSync(name);
+    const image = PNG.sync.read(bytes);
+    expect([image.width, image.height]).toEqual([width, height]);
+    if (name === 'docs/play/icon.png') {
+      expect([image.depth, image.colorType]).toEqual([8, 6]); // 32-bit RGBA
+      expect(bytes.length).toBeLessThanOrEqual(1024 * 1024);
+    }
+    if (name === 'docs/play/feature.png') {
+      expect([image.depth, image.colorType]).toEqual([8, 2]); // 24-bit RGB
+    }
+  }
+  const page = readFileSync('docs/play/privacy.html', 'utf8');
+  for (const [title, text] of require('../src/privacy.json')) {
+    expect(page).toContain('<h2>' + title + '</h2>');
+    expect(page).toContain('<p>' + text + '</p>');
+  }
 });
